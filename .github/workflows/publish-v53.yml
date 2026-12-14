@@ -1,0 +1,25 @@
+name: Publish Terminal Cinema update
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v5.3.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and publish V5.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash -n updates/v5.3.sh
+          cp updates/v5.3.sh youtube-update.sh
+          if gh release view v5.3 >/dev/null 2>&1; then
+            echo 'V5.3 already published; immutable release left unchanged.'
+          else
+            gh release create v5.3 youtube-update.sh --target "$GITHUB_SHA" --title "Terminal Cinema V5.3 - Fast Start" --notes "1080p fast startup and lossless first-half VP9/Opus preparation. Requires V5.2."
+          fi
