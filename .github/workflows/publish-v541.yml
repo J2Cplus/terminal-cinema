@@ -1,0 +1,25 @@
+name: Publish Terminal Cinema V5.4.1
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v5.4.1.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash -n updates/v5.4.1.sh
+          cp updates/v5.4.1.sh youtube-update.sh
+          if gh release view v5.4.1 >/dev/null 2>&1; then
+            echo 'V5.4.1 already published; leaving release unchanged.'
+          else
+            gh release create v5.4.1 youtube-update.sh --target "$GITHUB_SHA" --title "Terminal Cinema V5.4.1 - Turbo Cinema" --notes "No half-video wait in Turbo Cinema, full-buffer fallback, high-resolution thumbnails and full-detail preview. Requires V5.2, V5.3 or V5.4."
+          fi
