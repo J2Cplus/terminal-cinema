@@ -1,0 +1,25 @@
+name: Publish Terminal Cinema V5.4
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v5.4.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash -n updates/v5.4.sh
+          cp updates/v5.4.sh youtube-update.sh
+          if gh release view v5.4 >/dev/null 2>&1; then
+            echo 'V5.4 already published.'
+          else
+            gh release create v5.4 youtube-update.sh --target "$GITHUB_SHA" --title "Terminal Cinema V5.4 - HD Thumbnails" --notes "Larger high-resolution thumbnails, Lanczos scaling, full-detail T preview, separate thumbnail workers. Requires V5.2 or V5.3; retains installed playback engine."
+          fi
