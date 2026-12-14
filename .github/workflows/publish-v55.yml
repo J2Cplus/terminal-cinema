@@ -1,0 +1,25 @@
+name: Publish Terminal Cinema V5.5
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v5.5.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash -n updates/v5.5.sh
+          cp updates/v5.5.sh youtube-update.sh
+          if gh release view v5.5 >/dev/null 2>&1; then
+            echo 'V5.5 already published.'
+          else
+            gh release create v5.5 youtube-update.sh --target "$GITHUB_SHA" --title "Terminal Cinema V5.5 - Lossless buffering" --notes "Mandatory local buffering at all resolutions. No re-encoding or streaming fallback. Requires V5.2 through V5.4.1."
+          fi
