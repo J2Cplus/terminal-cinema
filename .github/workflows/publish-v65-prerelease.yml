@@ -1,0 +1,78 @@
+name: Publish experimental V6.5 prerelease
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v65-prerelease.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-v65-prerelease
+  cancel-in-progress: false
+jobs:
+  prerelease:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e28a33819d75e6662c43b2adb3bc923a89ff75e8
+      - name: Verify source and stable release identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "e28a33819d75e6662c43b2adb3bc923a89ff75e8"
+          gh api repos/J2Cplus/terminal-cinema/releases/latest --jq '.tag_name' | grep -Fx v6.3
+          if gh release view v6.5 --repo J2Cplus/terminal-cinema >/dev/null 2>&1; then
+            echo "v6.5 already exists; refusing to overwrite"; exit 1
+          fi
+      - name: Check standalone validation dependencies
+        run: |
+          if ! (command -v python && command -v ffmpeg && command -v ffprobe && command -v cc && test -f /usr/include/zlib.h); then
+            sudo apt-get update
+            sudo apt-get install -y python-is-python3 ffmpeg build-essential zlib1g-dev
+          fi
+      - name: Build and validate experimental installer
+        working-directory: updates/v65
+        run: |
+          set -euo pipefail
+          python3 build-local.py
+          cp dist/youtube-v65-audit-candidate.sh dist/youtube-update.sh
+          bash -n dist/youtube-update.sh
+          bash dist/youtube-update.sh --verify-only 2>&1 | tee dist/INSTALLER-VALIDATION.txt
+          cp AUDIT-CLOSURE.md dist/AUDIT-CLOSURE.md
+          cp README.md dist/DEVELOPMENT-README.md
+          (cd dist; sha256sum youtube-update.sh terminal-cinema-v6.5-source.tar.gz INSTALLER-VALIDATION.txt AUDIT-CLOSURE.md DEVELOPMENT-README.md > SHA256SUMS)
+      - name: Publish experimental prerelease, never latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: updates/v65
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          # Version 6.5 — Experimental Audit Integration Prerelease
+
+          Explicit opt-in device-testing build from the twice-audited candidate. Not stable or release-qualified. This prerelease is published at the owner's request before the complete audit gate is closed. V6.3 remains the latest stable release.
+
+          Includes all ten independent audit patches plus the revised asynchronous terminal-output worker, clock handling, adaptive rendering, strict video integrity checks, optimized native encoder, atomic installation/rollback, and security/reliability improvements.
+
+          - Exact source commit: e28a33819d75e6662c43b2adb3bc923a89ff75e8
+          - Standalone installer validation required before publication.
+          - Local independent QA evidence and remaining findings are documented in the attached AUDIT-CLOSURE.md (historical report from before this publication).
+          - Full real-mpv CI: https://github.com/J2Cplus/terminal-cinema/actions/runs/49631456349
+          - Actual Android/ChromeOS audio, physical screen tearing, device performance, owner-managed release signing, and remaining architectural findings are not certified.
+          - Manual opt-in only. The stable updater ignores prereleases. Use an isolated test installation or ensure you have a working backup before installing. The candidate includes rollback support; existing user files are intended to be preserved.
+
+          Download youtube-update.sh and verify its SHA-256 against the attached SHA256SUMS before executing. Do not use this as evidence of stable-release approval.
+          NOTES
+          gh release create v6.5 dist/youtube-update.sh dist/terminal-cinema-v6.5-source.tar.gz dist/SHA256SUMS dist/INSTALLER-VALIDATION.txt dist/AUDIT-CLOSURE.md dist/DEVELOPMENT-README.md --repo J2Cplus/terminal-cinema --target e28a33819d75e6662c43b2adb3bc923a89ff75e8 --title "Version 6.5 Experimental Audit Integration Prerelease" --notes-file notes.md --prerelease --latest=false
+          gh api repos/J2Cplus/terminal-cinema/releases/tags/v6.5 | jq -e '.prerelease == true and .draft == false and (.assets|length > 0)'
+          gh api repos/J2Cplus/terminal-cinema/releases/latest --jq '.tag_name' | grep -Fx v6.3
+      - name: Retain packaging evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v65-prerelease-packaging
+          path: updates/v65/dist/
+          if-no-files-found: warn
