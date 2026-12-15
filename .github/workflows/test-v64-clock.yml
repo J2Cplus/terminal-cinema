@@ -1,8 +1,5 @@
 name: V6.4 clock and quality investigation
 on:
-  push:
-    branches: [main]
-    paths: ['updates/v64/**', '.github/workflows/test-v64-clock.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,8 +19,11 @@ jobs:
           tar -xzf /tmp/v63-original/terminal-cinema-v6.3-source.tar.gz -C /tmp/v63-original
           cp -a /tmp/v63-original/. /tmp/v64-clock/
           python updates/v64/clock.py /tmp/v64-clock
+          python updates/v64/quality.py /tmp/v64-clock
       - name: Reproduce reported low offered FPS and quality regression
-        run: python -u updates/v64/test_clock.py /tmp/v63-original /tmp/v64-clock
+        run: |
+          python -u updates/v64/test_clock.py /tmp/v63-original /tmp/v64-clock
+          python -u updates/v64/test_quality.py /tmp/v64-clock
       - name: Install native and audio tools
         run: |
           command -v ffmpeg && command -v mpv && command -v cc && test -f /usr/include/zlib.h || (sudo apt-get update && sudo apt-get install -y ffmpeg mpv build-essential zlib1g-dev)
