@@ -1,0 +1,30 @@
+name: Version 6.2 Prerelease Test
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v62/**', '.github/workflows/publish-v62.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: terminal-cinema-v62
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Check tools
+        run: |
+          command -v ffmpeg && command -v clang && test -f /usr/include/zlib.h || (sudo apt-get update && sudo apt-get install -y ffmpeg clang zlib1g-dev)
+      - name: Compare pixel output, frame delivery and full HD pipeline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash updates/v62/build.sh
+      - name: Publish validated presentation test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v6.2 >/dev/null 2>&1; then exit 0; fi
+          gh release create v6.2 dist-v62/youtube-update.sh dist-v62/terminal-cinema-v6.2-source.tar.gz dist-v62/SHA256SUMS dist-v62/FRAME-TESTS.txt --target "$GITHUB_SHA" --title "Version 6.2 Prerelease Test" --notes-file updates/v62/NOTES.md --prerelease --latest=false
