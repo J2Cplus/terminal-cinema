@@ -1,0 +1,27 @@
+name: Version 6.0.2 Recovery Test
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v602/**', '.github/workflows/publish-v602.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Check tools
+        run: |
+          command -v ffmpeg && command -v clang && test -f /usr/include/zlib.h || (sudo apt-get update && sudo apt-get install -y ffmpeg clang zlib1g-dev)
+      - name: Build and verify original rendering engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash updates/v602/build.sh
+      - name: Publish opt-in recovery test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v6.0.2 >/dev/null 2>&1; then exit 0; fi
+          gh release create v6.0.2 dist-v602/youtube-update.sh dist-v602/terminal-cinema-v6.0.2-source.tar.gz dist-v602/SHA256SUMS --target "$GITHUB_SHA" --title "Version 6.0.2 Recovery Test" --notes-file updates/v602/NOTES.md --prerelease --latest=false
