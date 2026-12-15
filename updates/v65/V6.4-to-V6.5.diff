@@ -1,0 +1,1941 @@
+--- v6.4/activate.py
++++ v6.5/activate.py
+@@ -0,0 +1,86 @@
++#!/usr/bin/env python3
++"""Install a complete, immutable generation then switch one symlink atomically."""
++import fcntl, os, re, shutil, sys, tempfile
++from pathlib import Path
++FILES=('app.py','update.py','prerender_v59.py','encoder.c','prerender-v57','buffer-input.conf','verify_v6.py','activate.py')
++def sync_dir(path):
++    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
++    try:os.fsync(fd)
++    finally:os.close(fd)
++def durable_file(path,data,mode=0o600):
++    with path.open('xb') as f:
++        f.write(data);f.flush();os.fchmod(f.fileno(),mode);os.fsync(f.fileno())
++def prune_generations(app,active,retain=4):
++    """Keep the active release and its most recent rollback ancestors.
++
++    Never remove a code generation while a playback session is running. Only
++    complete generations created by this installer are eligible; leave unknown
++    directories and all legacy/user files alone.
++    """
++    releases=(app/'releases').resolve();active=active.resolve()
++    with (app/'session.lock').open('a') as session:
++        try:fcntl.flock(session,fcntl.LOCK_EX|fcntl.LOCK_NB)
++        except BlockingIOError:return False
++        keep=set();cursor=active
++        for _ in range(retain):
++            if cursor.parent!=releases or not cursor.is_dir() or cursor in keep:break
++            keep.add(cursor)
++            try:prev=(cursor/'previous-generation.txt').read_text().strip()
++            except OSError:break
++            if prev in ('none','legacy'):break
++            cursor=(app/prev).resolve()
++        for d in releases.iterdir():
++            if d.is_symlink() or not d.is_dir() or d.resolve() in keep:continue
++            if not re.fullmatch(r'v[0-9]+\.[0-9]+-[a-z0-9_]{6,}',d.name):continue
++            if not all((d/f).is_file() and not (d/f).is_symlink() for f in (*FILES,'previous-generation.txt')):continue
++            shutil.rmtree(d)
++        sync_dir(releases);return True
++
++def install(stage,app,prefix):
++    app.mkdir(mode=0o700,parents=True,exist_ok=True)
++    releases=app/'releases';releases.mkdir(mode=0o700,exist_ok=True)
++    bin_dir=prefix/'bin';bin_dir.mkdir(parents=True,exist_ok=True)
++    launcher=bin_dir/'YouTube'
++    with (app/'install.lock').open('a') as lock:
++        fcntl.flock(lock,fcntl.LOCK_EX)
++        previous='none'
++        try:modern='current/update.py' in launcher.read_text()
++        except OSError:modern=False
++        if modern:
++            prev=(app/'current').resolve()
++            if prev.parent!=releases.resolve() or not (prev/'app.py').is_file():raise ValueError('Active installation pointer invalid')
++            previous=str(prev.relative_to(app.resolve()))
++        elif (app/'app.py').is_file():previous='legacy'
++        generation=Path(tempfile.mkdtemp(prefix='v6.5-',dir=releases))
++        try:
++            for f in FILES:
++                source=stage/f
++                if not source.is_file() or source.is_symlink():raise ValueError('Missing or invalid staged file '+f)
++                durable_file(generation/f,source.read_bytes(),0o700 if f=='prerender-v57' else 0o600)
++            durable_file(generation/'previous-generation.txt',(previous+'\n').encode())
++            sync_dir(generation);sync_dir(releases)
++        except BaseException:
++            shutil.rmtree(generation);raise
++        # Both the old and new launchers are usable across interruption: a legacy
++        # launcher still uses the untouched legacy tree until its final replace.
++        with tempfile.TemporaryDirectory(prefix='.activate-',dir=app) as tmp:
++            link=Path(tmp)/'current';link.symlink_to(generation.relative_to(app))
++            os.replace(link,app/'current');sync_dir(app)
++        # Stage launcher in the same directory for atomic replacement.
++        fd,name=tempfile.mkstemp(prefix='.youtube-',dir=bin_dir)
++        try:
++            with os.fdopen(fd,'w') as out:
++                out.write(f'#!{prefix}/bin/bash\nexec "{prefix}/bin/python" "$HOME/.local/share/youtube-v4/current/update.py" "$@"\n')
++                out.flush();os.fchmod(out.fileno(),0o755);os.fsync(out.fileno())
++            os.replace(name,launcher);sync_dir(bin_dir)
++        finally:
++            if os.path.exists(name):os.unlink(name)
++        with tempfile.TemporaryDirectory(prefix='.alias-',dir=bin_dir) as tmp:
++            link=Path(tmp)/'youtube';link.symlink_to('YouTube');os.replace(link,bin_dir/'youtube')
++        sync_dir(bin_dir)
++        # Cleanup failure must not invalidate a fully activated generation.
++        try:prune_generations(app,generation)
++        except OSError as e:print('Generation cleanup deferred:',e,file=sys.stderr)
++        return generation
++if __name__=='__main__':
++    print('Activated generation:',install(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3])))
+--- v6.4/app.py
++++ v6.5/app.py
+@@ -1,12 +1,13 @@
+ #!/usr/bin/env python3
+ """YouTube V4: terminal browser and native player launcher."""
+-import argparse, contextlib, functools, json, os, re, select, shutil, subprocess, sys, termios, textwrap, time, tty, unicodedata
+-from concurrent.futures import ThreadPoolExecutor
++import argparse, contextlib, functools, json, os, re, select, shutil, subprocess, sys, termios, textwrap, time, tty, unicodedata, threading, signal, queue
++from concurrent.futures import ThreadPoolExecutor, Future
+ from pathlib import Path
+ from urllib.parse import urlparse
+-from urllib.request import Request, urlopen
++from urllib.request import Request, build_opener, HTTPRedirectHandler
+ 
+ HOME=Path.home(); PREFIX=Path(os.environ.get('PREFIX',sys.prefix)); APP=HOME/'.local/share/youtube-v4'; LOG=APP/'playback.log'
++CODE_ROOT=Path(__file__).resolve().parent
+ RESET='\033[0m'; RED='\033[38;2;255;88;92m'; DIM='\033[38;2;145;151;161m'; BOLD='\033[1m'
+ FMT='bv*[height>=720][height<=1080][fps<=30][vcodec^=avc1]+ba/b[height>=720][height<=1080][fps<=30][vcodec^=avc1]/bv*[height>=720][height<=1080][fps<=30]+ba/b[height>=720][height<=1080][fps<=30]/bv*[height>=720][height<=1080]+ba/b[height>=720][height<=1080]'
+ 
+@@ -58,12 +59,40 @@
+     finally: termios.tcsetattr(fd,termios.TCSADRAIN,old)
+ 
+ def ytdlp(): return [sys.executable,'-m','yt_dlp']
+-def extract(query,start,end):
++def cancellable_run(args,cancel=None,timeout=65,input=None,text=True):
++    if cancel is None:
++        kw={'capture_output':True,'text':text,'timeout':timeout}
++        if input is not None:kw['input']=input
++        return subprocess.run(args,**kw)
++    if cancel.is_set():raise RuntimeError('Request cancelled')
++    with subprocess.Popen(args,stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=text,start_new_session=True) as proc:
++        deadline=time.monotonic()+timeout
++        try:
++            data=input
++            while not cancel.is_set():
++                remaining=deadline-time.monotonic()
++                if remaining<=0:raise subprocess.TimeoutExpired(args,timeout)
++                try:
++                    out,err=proc.communicate(input=data,timeout=min(.1,remaining))
++                    return subprocess.CompletedProcess(args,proc.returncode,out,err)
++                except subprocess.TimeoutExpired:data=None
++            raise RuntimeError('Request cancelled')
++        finally:
++            if proc.poll() is None:
++                try:os.killpg(proc.pid,signal.SIGKILL)
++                except ProcessLookupError:pass
++                proc.communicate()
++
++def extract(query,start,end,cancel=None):
+     args=ytdlp()+['--ignore-config','--flat-playlist','--skip-download','--no-warnings','--dump-single-json','--playlist-start',str(start),'--playlist-end',str(end),'--',query]
+     try:
+-        p=subprocess.run(args,capture_output=True,text=True,timeout=65)
++        p=cancellable_run(args,cancel,timeout=65)
+         if not p.stdout.strip(): raise RuntimeError(clip(p.stderr.splitlines()[-1] if p.stderr else 'No results returned.',180))
+-        data=json.loads(p.stdout); return [e for e in data.get('entries',[]) if isinstance(e,dict)]
++        data=json.loads(p.stdout)
++        entries=[e for e in data.get('entries',[]) if isinstance(e,dict)]
++        if p.returncode and not entries:
++            raise RuntimeError(clip(p.stderr.splitlines()[-1] if p.stderr else 'Search failed. Try again.',180))
++        return entries
+     except subprocess.TimeoutExpired: raise RuntimeError('Search timed out. Try again.') from None
+ 
+ def duration(s):
+@@ -97,18 +126,31 @@
+         i=(parse_qs(u.query).get('v',[''])[0] if u.hostname!='youtu.be' else u.path.strip('/').split('/')[0])
+     if re.fullmatch(r'[A-Za-z0-9_-]{11}',i): return 'https://i.ytimg.com/vi/'+i+'/mqdefault.jpg'
+     return ''
++def safe_thumbnail_url(url):
++    u=urlparse(url)
++    if u.scheme!='https' or u.hostname!='i.ytimg.com' or u.username or u.password or u.port not in (None,443):raise ValueError('Unexpected thumbnail host')
++    return url
++
++class ThumbnailRedirect(HTTPRedirectHandler):
++    def redirect_request(self,req,fp,code,msg,headers,newurl):
++        safe_thumbnail_url(newurl)
++        return super().redirect_request(req,fp,code,msg,headers,newurl)
++
+ @functools.lru_cache(maxsize=24)
+ def thumbnail_blob(url):
+-    if not url:return None
++    try:safe_thumbnail_url(url)
++    except (TypeError,ValueError):return None
+     for name in ('maxresdefault.jpg','sddefault.jpg','mqdefault.jpg'):
+         candidate=url.rsplit('/',1)[0]+'/'+name
+         try:
+-            with urlopen(Request(candidate,headers={'User-Agent':'TerminalCinema/5.4'}),timeout=4) as response:
++            with build_opener(ThumbnailRedirect()).open(Request(candidate,headers={'User-Agent':'TerminalCinema/6.5'}),timeout=4) as response:
++                safe_thumbnail_url(response.geturl())
+                 blob=response.read(3_000_001)
+             if 0<len(blob)<=3_000_000:return blob
+-        except OSError:continue
++        except (OSError,ValueError):continue
+     return None
+ 
++_preview_context=threading.local()
+ @functools.lru_cache(maxsize=48)
+ def thumbnail(url,w,h):
+     if not url or not (1<=w<=320 and 1<=h<=100):return None
+@@ -116,7 +158,7 @@
+     if not blob:return None
+     try:
+         vf=f'format=rgb24,scale={w}:{h*2}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h*2}:(ow-iw)/2:(oh-ih)/2:black,setsar=1'
+-        p=subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-threads','1','-filter_threads','1','-i','pipe:0','-vf',vf,'-frames:v','1','-threads','1','-f','rawvideo','-pix_fmt','rgb24','pipe:1'],input=blob,capture_output=True,timeout=10)
++        p=cancellable_run(['ffmpeg','-hide_banner','-loglevel','error','-threads','1','-filter_threads','1','-protocol_whitelist','pipe','-i','pipe:0','-vf',vf,'-frames:v','1','-threads','1','-f','rawvideo','-pix_fmt','rgb24','pipe:1'],getattr(_preview_context,'cancel',None),input=blob,text=False,timeout=10)
+         if p.returncode or len(p.stdout)!=w*h*2*3:return None
+         out=[]
+         for y in range(h):
+@@ -128,7 +170,7 @@
+                 line.append('▀')
+             out.append(''.join(line)+RESET)
+         return out
+-    except (OSError,subprocess.SubprocessError):return None
++    except (OSError,RuntimeError,subprocess.SubprocessError):return None
+ 
+ def preferred_columns(quality,locked=False):
+     base={'fast':128,'balanced':176,'detail':224}[quality]
+@@ -284,7 +326,7 @@
+     cmd=['mpv','--no-config','--profile=sw-fast','--vid=auto','--vo=tct','--vo-tct-algo=half-blocks','--vo-tct-256=no','--vo-tct-buffering=frame',f'--vo-tct-width={max(8,cap)}',f'--vo-tct-height={max(3,min(rows-2,max(10,cap*9//32)))}','--ao=opensles','--framedrop=vo','--video-sync=audio','--vd-lavc-threads=4','--ytdl='+('no' if buffered else 'yes'),'--ytdl-format='+source_format(source),'--ytdl-raw-options=no-playlist=','--cache='+('no' if buffered else 'yes'),'--cache-secs=30','--demuxer-max-bytes=128MiB','--demuxer-max-back-bytes=8MiB','--really-quiet','--log-file='+str(LOG),'--',url]
+     if segment is not None:cmd.insert(1,f'--end={end:.6f}')
+     if resume>0 or begin>0:cmd.insert(1,f'--start={max(begin,resume-1):.6f}')
+-    if buffered:cmd.insert(1,'--input-conf='+str(APP/'buffer-input.conf'))
++    if buffered:cmd.insert(1,'--input-conf='+str(CODE_ROOT/'buffer-input.conf'))
+     rc=subprocess.run(cmd).returncode;print(RESET+'\033[?25h',end='',flush=True)
+     if rc not in (0,3,130,-2):
+         if buffered:raise ValueError(f'Local playback failed ({rc}); see {LOG}')
+@@ -305,7 +347,7 @@
+ 
+ # V5.1 interface; appended to the retained V4.6 backend.
+ 
+-VERSION='6.4'
++VERSION='6.5'
+ STATE=APP/'library.json'
+ INK='\033[38;2;235;238;243m'; MUTED='\033[38;2;147;157;172m'; ACCENT='\033[38;2;255;104;108m'
+ PANEL='\033[48;2;25;29;38m'; SELECT='\033[48;2;54;32;41m'; WHITE='\033[38;2;255;255;255m'
+@@ -324,7 +366,28 @@
+         if not isinstance(s,dict):return {}
+         return s
+     except (OSError,ValueError):return {}
+-def save_state(s):
++def save_state(s,baseline=None):
++    import tempfile,fcntl
++    with (STATE.parent/'library.lock').open('a') as lock:
++        fcntl.flock(lock,fcntl.LOCK_EX)
++        if baseline is not None:
++            latest=read_state()
++            for name in ('history','favorites','searches'):
++                before=baseline.get(name,[]);after=s.get(name,[])
++                if before==after:s[name]=latest.get(name,after);continue
++                key=(lambda x:x) if name=='searches' else entry_key
++                removed={key(x) for x in before}-{key(x) for x in after}
++                old_keys=[key(x) for x in before];new_keys=[key(x) for x in after]
++                # Reordering most recent history/search entries is a real change too.
++                added=[x for i,x in enumerate(after) if key(x) not in old_keys or (i==0 and new_keys!=old_keys)]
++                current=latest.get(name,[])
++                if not isinstance(current,list):current=[]
++                current=[x for x in current if isinstance(x,str if name=='searches' else dict)]
++                merged=added+[x for x in current if key(x) not in removed and key(x) not in {key(y) for y in added}]
++                s[name]=merged[:(20 if name=='searches' else 100)]
++        _write_state(s)
++
++def _write_state(s):
+     import tempfile
+     fd,tmp=tempfile.mkstemp(dir=STATE.parent,prefix='.library-')
+     try:
+@@ -336,16 +399,37 @@
+         if os.path.exists(tmp):os.unlink(tmp)
+ def saved_entry(e):
+     return {k:e[k] for k in ('id','title','duration','channel','uploader','channel_id','uploader_id','channel_url','view_count','url','webpage_url') if k in e}
++def entry_key(entry):
++    from urllib.parse import parse_qs
++    url=entry_url(entry)
++    if is_youtube(url):
++        parts=urlparse(url)
++        path=parts.path.strip('/').split('/')
++        if parts.hostname=='youtu.be':
++            video_id=path[0]
++        elif parts.path=='/watch':
++            video_id=parse_qs(parts.query).get('v',[''])[0]
++        elif len(path)==2 and path[0] in ('shorts','live','embed'):
++            video_id=path[1]
++        else:
++            video_id=''
++        if re.fullmatch(r'[A-Za-z0-9_-]{11}',video_id):return video_id
++    return url
++
+ def dedup_add(items,e):
+-    u=entry_url(e);return [saved_entry(e)]+[i for i in items if entry_url(i)!=u][:99]
++    key=entry_key(e)
++    return [saved_entry(e)]+[item for item in items if entry_key(item)!=key][:99]
++_pending_input=bytearray()
++def preserve_input(data):
++    _pending_input.extend(data[:1024-len(_pending_input)])
+ def event_key(timeout=.2):
+     fd=sys.stdin.fileno()
+-    if not select.select([fd],[],[],timeout)[0]:return None
+-    c=os.read(fd,1)
++    if not _pending_input and not select.select([fd],[],[],timeout)[0]:return None
++    c=bytes([_pending_input.pop(0)]) if _pending_input else os.read(fd,1)
+     if c==b'\x1b':
+         seq=c
+-        while len(seq)<12 and select.select([fd],[],[],.035)[0]:
+-            seq+=os.read(fd,1)
++        while len(seq)<12 and (_pending_input or select.select([fd],[],[],.035)[0]):
++            seq+=bytes([_pending_input.pop(0)]) if _pending_input else os.read(fd,1)
+             if seq[-1:] in b'ABCDHF~':break
+         return {b'\x1b[A':'up',b'\x1b[B':'down',b'\x1b[C':'right',b'\x1b[D':'left',b'\x1b[5~':'pgup',b'\x1b[6~':'pgdn',b'\x1bOA':'up',b'\x1bOB':'down',b'\x1bOC':'right',b'\x1bOD':'left'}.get(seq,'esc')
+     return c.decode(errors='ignore').lower()
+@@ -535,8 +619,17 @@
+             if k in ('left','up'):i=(i-1)%len(SPONSOR_SCENES)
+             if k in ('right','down',' '):i=(i+1)%len(SPONSOR_SCENES)
+ 
++def temp_usage(folder):
++    total=0
++    for f in folder.iterdir():
++        try:
++            if f.is_file():total+=f.stat().st_size
++        except FileNotFoundError:pass
++    return total
++
+ def run_prep_job(cmd,title,stage,folder,phase_start,ad=None,deadline=None,stdout_file=None,timeout=3600,progress_file=None,media_length=None):
+-    with BUFFER_LOG.open('ab') as log:
++    joblog=folder/'prep-job.log'
++    with joblog.open('wb') as log:
+         log.write(('\n--- '+stage+' ---\n').encode());log.flush()
+         proc=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=stdout_file if stdout_file is not None else log,stderr=log,start_new_session=True)
+         try:
+@@ -547,7 +640,8 @@
+                     if tick!=last:
+                         progress=read_progress(progress_file,media_length,time.monotonic()-job_start) if progress_file else None
+                         prep_screen(title,stage,phase_start,folder,ad,deadline,progress);last=tick
+-                    if shutil.disk_usage(folder).free<128*1024*1024:raise ValueError('Less than 128 MiB free. Cancelled to protect device storage.')
++                    if shutil.disk_usage(folder).free<192*1024*1024:raise ValueError('Less than 192 MiB free. Cancelled to protect device storage.')
++                    if temp_usage(folder)>512*1024*1024:raise ValueError('Preparation exceeded 512 MiB temporary storage budget.')
+                     if time.monotonic()-job_start>timeout:raise ValueError('Preparation timed out.')
+                     if event_key(.2) in ('q','esc'):raise BufferCancelled()
+             if proc.returncode:raise ValueError(stage+' failed. See '+str(BUFFER_LOG))
+@@ -561,6 +655,11 @@
+                     try:os.killpg(proc.pid,signal.SIGKILL)
+                     except ProcessLookupError:pass
+                     proc.wait()
++            try:
++                with joblog.open('rb') as raw:
++                    raw.seek(max(0,raw.seek(0,2)-262144));lines=raw.read().decode(errors='replace')
++                with BUFFER_LOG.open('a') as safe:safe.write(re.sub(r'https?://[^\s\"\']+','[redacted media URL]',lines))
++            except OSError:pass
+ 
+ def eta_label(seconds):
+     if seconds is None:return 'calculating…'
+@@ -593,12 +692,12 @@
+     args=[];video=None;audio=None;vindex=None;aindex=None
+     for i,fmt in enumerate(formats):
+         u=fmt.get('url','');proto=fmt.get('protocol','')
+-        if urlparse(u).scheme not in ('http','https') or proto not in ('http','https',''):
++        if urlparse(u).scheme not in ('http','https') or not urlparse(u).hostname or urlparse(u).username or urlparse(u).password or proto not in ('http','https',''):
+             raise ValueError('This stream is not a direct HTTP media file.')
+         headers=dict(info.get('http_headers') or {});headers.update(fmt.get('http_headers') or {})
+-        safe=''.join(f'{k}: {v}\r\n' for k,v in headers.items() if re.fullmatch(r'[A-Za-z0-9-]+',str(k)) and not any(c in str(v) for c in '\r\n') and str(k).lower() not in ('host','range','content-length','connection','accept-encoding'))
++        safe=''.join(f'{k}: {v}\r\n' for k,v in headers.items() if str(k).lower() in ('user-agent','accept','accept-language','origin','referer') and not any(c in str(v) for c in '\r\n') and len(str(v))<=4096)
+         if safe:args+=['-headers',safe]
+-        args+=['-rw_timeout','30000000']
++        args+=['-protocol_whitelist','http,https,tcp,tls,crypto','-rw_timeout','30000000']
+         if start>0:args+=['-ss',f'{start:.6f}']
+         args+=['-i',u]
+         if fmt.get('vcodec') not in (None,'none') and video is None:video=fmt;vindex=i
+@@ -738,6 +837,34 @@
+     w=max(0,min(320,cols-4));h=max(0,min(100,rows-6,w*9//32))
+     return min(w,h*32//9),h
+ 
++class PreviewPool:
++    def __init__(self,cancel,workers=3):
++        self.cancel=cancel;self.tasks=queue.Queue(36);self.threads=[]
++        for _ in range(workers):
++            t=threading.Thread(target=self._worker,daemon=True,name='preview-worker');t.start();self.threads.append(t)
++    def _worker(self):
++        _preview_context.cancel=self.cancel
++        while not self.cancel.is_set():
++            try:future,fn,args=self.tasks.get(timeout=.1)
++            except queue.Empty:continue
++            if not future.set_running_or_notify_cancel():continue
++            try:future.set_result(fn(*args))
++            except BaseException as exc:future.set_exception(exc)
++    def submit(self,fn,*args):
++        f=Future()
++        if self.cancel.is_set():f.cancel();return f
++        try:self.tasks.put_nowait((f,fn,args))
++        except queue.Full:f.set_result(None)
++        return f
++    def shutdown(self,wait=False,cancel_futures=True):
++        self.cancel.set()
++        while True:
++            try:f,_,_=self.tasks.get_nowait();f.cancel()
++            except queue.Empty:break
++        if wait:
++            deadline=time.monotonic()+.15
++            for t in self.threads:t.join(max(0,deadline-time.monotonic()))
++
+ class Browser:
+     def __init__(self,args):
+         self.args=args;self.state=read_state();
+@@ -746,19 +873,23 @@
+         for name in ('history','favorites'):
+             self.state[name]=[e for e in self.state[name] if isinstance(e,dict)]
+         self.state['searches']=[x for x in self.state['searches'] if isinstance(x,str)]
++        self.baseline=json.loads(json.dumps(self.state))
+         self.quality='balanced';self.source_quality='1080';self.locked=False;self.full_buffer=True
+-        self.pool=ThreadPoolExecutor(max_workers=2);self.thumb_pool=ThreadPoolExecutor(max_workers=3);self.pages={};self.images={};self.notice='';self.section='Home';self.query=None;self.label='';self.page=0;self.selected=0;self.stack=[];self.home_selected=0;self.quit=False;self.last_signature=None
++        self.cancel_requests=threading.Event();self.pool=ThreadPoolExecutor(max_workers=2);self.thumb_pool=PreviewPool(self.cancel_requests);self.pages={};self.images={};self.notice='';self.section='Home';self.query=None;self.label='';self.page=0;self.selected=0;self.stack=[];self.home_selected=0;self.quit=False;self.last_signature=None
+     def persist(self):
+         self.quality='balanced';self.source_quality='1080';self.locked=False
+         self.state.update(quality='balanced',source_quality='1080',locked_detail=False,cinema_full_buffer=True)
+-        try:save_state(self.state);return True
++        try:save_state(self.state,self.baseline);self.baseline=json.loads(json.dumps(self.state));return True
+         except OSError:self.notice='Could not save local library.';return False
+     def save_quality(self):
+         if self.persist():self.notice='Saved: '+self.quality.title()+' / '+self.source_quality.upper()+' / '+('Fixed' if self.locked else 'Adaptive')
+     def edit_ad(self):
+         ad_gallery();self.last_signature=None
+     def go(self,section,query=None,label='',push=True):
+-        if push:self.stack.append((self.section,self.query,self.label,self.page,self.selected))
++        if push and query is None and (section,query,label)==(self.section,self.query,self.label):return
++        if push:
++            self.stack.append((self.section,self.query,self.label,self.page,self.selected))
++            self.stack=self.stack[-64:]
+         self.section,self.query,self.label=section,query,label;self.page=self.selected=0;self.notice='';self.last_signature=None
+     def back(self):
+         if self.stack:self.section,self.query,self.label,self.page,self.selected=self.stack.pop()
+@@ -775,8 +906,13 @@
+             try:answer=input('Clear watch and search history? [y/N] ').strip().lower()
+             except (EOFError,KeyboardInterrupt):answer=''
+             if answer=='y':
+-                self.state['history']=[];self.state['searches']=[];self.persist();self.page=0;self.selected=0
+-                self.notice='History cleared. Favorites retained.'
++                history,searches=self.state['history'],self.state['searches']
++                self.state['history']=[];self.state['searches']=[]
++                if self.persist():
++                    self.page=0;self.selected=0
++                    self.notice='History cleared. Favorites retained.'
++                else:
++                    self.state['history'],self.state['searches']=history,searches
+             self.last_signature=None;return
+         if len(s)>2048:self.notice='Search or URL is too long.';return
+         try:
+@@ -785,7 +921,7 @@
+             elif s in (':quit',':q'):self.quit=True
+             elif s.startswith('@') or s.startswith('channel:') or (is_youtube(s) and re.match(r'^/(?:@|channel/|c/|user/)',urlparse(s).path)):
+                 c=s.removeprefix('channel:').strip();self.go('Channel',channel_url(c),c)
+-            elif is_youtube(s) or (s.startswith(('/', './','~/')) and Path(os.path.expanduser(s)).is_file()):self.watch({'url':os.path.expanduser(s),'title':s},direct=True)
++            elif is_youtube(s) or os.path.isfile(os.path.expanduser(s)):self.watch({'url':os.path.expanduser(s),'title':s},direct=True)
+             else:
+                 self.state['searches']=[s]+[v for v in self.state['searches'] if v!=s][:19];self.persist();self.go('Search','ytsearch60:'+s,s)
+         except (ValueError,OSError) as e:self.notice=clip(str(e),150)
+@@ -799,7 +935,7 @@
+               "PLAYBACK\nSpace Pause   M Mute   9/0 Volume   Q Stop\n\n"
+               "Search commands: :help, :ads, :clear-history\n"
+               "Diagnostics: YouTube --doctor, --stats, --benchmark-status\n"
+-              "Playback uses the original Version 6.0 renderer.")
++              f"Terminal Cinema V{VERSION} · Adaptive HD playback.")
+         try:input('\nEnter to return…')
+         except (EOFError,KeyboardInterrupt):pass
+         self.last_signature=None
+@@ -832,7 +968,7 @@
+                         self.pages.pop(old)
+                         if len(self.pages)<32:break
+             if len(self.pages)>=48:return [],False,False,'Search queue busy. Try again shortly.'
+-            self.pages[k]=self.pool.submit(extract,self.query,start,min(60,start+count-1))
++            self.pages[k]=self.pool.submit(extract,self.query,start,min(60,start+count-1),self.cancel_requests)
+         future=self.pages[k]
+         if not future.done():return [],True,False,None
+         try:entries=future.result()
+@@ -845,7 +981,11 @@
+         for e in entries:
+             k=(thumb_url(e),tw,th)
+             if k not in self.images:
+-                if len(self.images)>36:self.images={k:v for k,v in self.images.items() if not v.done()}
++                if len(self.images)>=36:
++                    self.images={key:future for key,future in self.images.items() if not future.done()}
++                if len(self.images)>=36:
++                    result.append(None)
++                    continue
+                 self.images[k]=self.thumb_pool.submit(thumbnail,*k)
+             f=self.images[k]
+             if f.done():
+@@ -874,6 +1014,7 @@
+                     screen=Screen(c,r);screen.put(1,3,'THUMBNAIL / FULL DETAIL',ACCENT+BOLD)
+                     screen.put(2,3,e.get('title') or 'Untitled',INK+BOLD)
+                     if art:screen.art(3+max(0,(r-6-h)//2),max(1,(c-w)//2+1),art,w)
++                    elif future is None:screen.put(4,3,'Enlarge the terminal to view the thumbnail.',MUTED)
+                     else:screen.put(4,3,'Preview unavailable' if ready else 'Loading high-resolution thumbnail…',MUTED)
+                     screen.put(r-2,3,f'{w} × {h*2} color samples   ·   Full RGB   ·   Q / T / Esc Back',MUTED)
+                     screen.draw();drawn=signature
+@@ -923,7 +1064,7 @@
+             for i,e in enumerate(entries):
+                 x=left+(i%columns)*(cw+2);y=top+(i//columns)*block;active=i==self.selected
+                 st=SELECT+WHITE if active else PANEL+INK
+-                saved=any(entry_url(a)==entry_url(e) for a in self.state['favorites'])
++                saved=any(entry_key(a)==entry_key(e) for a in self.state['favorites'])
+                 s.put(y,x,f'{"▶" if active else " "} {i+1}   {duration(e.get("duration"))}'+('   ♥' if saved else ''),st+BOLD,cw,True)
+                 if th:
+                     art=thumbs[i]
+@@ -940,8 +1081,15 @@
+         s.put(r-1,3,footer,MUTED,c-5);s.draw()
+     def run(self,initial=''):
+         if initial:self.search(initial)
++        prior_count=None
+         while not self.quit:
+-            g=grid_layout(*size());count=g[1]*g[4];entries,loading,more,error=self.source(count);self.selected=min(self.selected,max(0,len(entries)-1));thumbs=self.thumbs(entries,g[-2],g[-1])
++            g=grid_layout(*size());count=g[1]*g[4]
++            if prior_count and count!=prior_count:
++                anchor=self.page*prior_count+self.selected;self.page,self.selected=divmod(anchor,count)
++            prior_count=count
++            entries,loading,more,error=self.source(count)
++            if not loading and not error:self.selected=min(self.selected,max(0,len(entries)-1))
++            thumbs=self.thumbs(entries,g[-2],g[-1])
+             sig=(size(),self.section,self.page,self.selected,self.home_selected,self.quality,self.source_quality,self.locked,self.notice,loading,error,tuple(id(x) for x in thumbs),tuple(entry_url(x) for x in entries))
+             if sig!=self.last_signature:self.render(entries,loading,more,error,thumbs,g);self.last_signature=sig
+             with raw_ui():k=event_key(.18)
+@@ -979,8 +1127,11 @@
+                     elif k=='right':self.selected=(self.selected+1)%len(entries)
+                     elif k=='t':self.preview(entries[self.selected])
+                     elif k=='s':
+-                        e=entries[self.selected];u=entry_url(e);fav=self.state['favorites'];exists=any(entry_url(a)==u for a in fav)
+-                        self.state['favorites']=[a for a in fav if entry_url(a)!=u] if exists else dedup_add(fav,e);self.persist();self.notice='Removed from favorites.' if exists else 'Saved to favorites.'
++                        e=entries[self.selected];key=entry_key(e);fav=self.state['favorites']
++                        exists=any(entry_key(item)==key for item in fav)
++                        self.state['favorites']=[item for item in fav if entry_key(item)!=key] if exists else dedup_add(fav,e)
++                        if self.persist():self.notice='Removed from favorites.' if exists else 'Saved to favorites.'
++                        else:self.state['favorites']=fav
+                     elif k=='c':
+                         e=entries[self.selected];cid=e.get('channel_id') or e.get('uploader_id') or e.get('channel_url')
+                         try:self.go('Channel',channel_url(cid or ''),e.get('channel') or e.get('uploader') or str(cid))
+@@ -990,23 +1141,30 @@
+                         self.watch(entries[self.selected])
+             self.last_signature=None
+     def close(self):
+-        self.pool.shutdown(wait=False,cancel_futures=True);self.thumb_pool.shutdown(wait=False,cancel_futures=True)
++        self.cancel_requests.set();self.pool.shutdown(wait=True,cancel_futures=True);self.thumb_pool.shutdown(wait=True,cancel_futures=True)
+ 
+ def main():
+-    p=argparse.ArgumentParser(description='YouTube V6.4 Terminal Cinema — Beta Public Release');p.add_argument('query',nargs='*');p.add_argument('--no-zoom',action='store_true');p.add_argument('--restore-font',action='store_true');p.add_argument('--fallback',action='store_true',help=argparse.SUPPRESS);p.add_argument('--stats',action='store_true');p.add_argument('--quality',choices=['fast','balanced','detail'],help=argparse.SUPPRESS);p.add_argument('--cinema',action='store_true',help=argparse.SUPPRESS);p.add_argument('--ad-preview',type=int,choices=range(1,21),metavar='1–20');p.add_argument('--benchmark',action='store_true',help='Recalibrate this device');p.add_argument('--benchmark-status',action='store_true',help='Show saved calibration');p.add_argument('--doctor',action='store_true',help='Inspect local installation and dependencies');p.add_argument('--visual-test',action='store_true',help='Play an offline motion and color test');args=p.parse_args()
++    p=argparse.ArgumentParser(description='YouTube V6.5 Terminal Cinema — Audit Candidate');p.add_argument('query',nargs='*');p.add_argument('--no-zoom',action='store_true');p.add_argument('--restore-font',action='store_true');p.add_argument('--fallback',action='store_true',help=argparse.SUPPRESS);p.add_argument('--stats',action='store_true');p.add_argument('--quality',choices=['fast','balanced','detail'],help=argparse.SUPPRESS);p.add_argument('--cinema',action='store_true',help=argparse.SUPPRESS);p.add_argument('--ad-preview',type=int,choices=range(1,21),metavar='1–20');p.add_argument('--benchmark',action='store_true',help='Recalibrate this device');p.add_argument('--benchmark-status',action='store_true',help='Show saved calibration');p.add_argument('--doctor',action='store_true',help='Inspect local installation and dependencies');p.add_argument('--visual-test',action='store_true',help='Play an offline motion and color test');args=p.parse_args()
+     if args.doctor:
+-        print('Terminal Cinema 6.4 | Local diagnostics')
++        print('Terminal Cinema 6.5 | Local diagnostics')
+         print('Terminal: %s columns x %s rows'%size())
+         for cmd in ('ffmpeg','ffprobe','mpv','clang','deno','node'):
+             print(f'{cmd}: '+('available' if shutil.which(cmd) else 'not found'))
+         import importlib.util
+         print('yt-dlp: '+('available' if importlib.util.find_spec('yt_dlp') else 'not found'))
+-        print('Native encoder: '+('available' if (APP/'prerender-v57').is_file() else 'missing'))
++        print('Native encoder: '+('available' if (CODE_ROOT/'prerender-v57').is_file() else 'missing'))
+         if APP.exists():print('Free storage: %.0f MiB'%(shutil.disk_usage(APP).free/1048576))
+         print(prerender_v59.benchmark_status(APP))
+         print('No URLs, credentials or network checks included.')
+         return
+-    if args.restore_font:restore_font();return
++    if args.restore_font:
++        import fcntl
++        APP.mkdir(parents=True,exist_ok=True)
++        with (APP/'session.lock').open('a') as lock:
++            try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
++            except BlockingIOError:print('Close the other Terminal Cinema session before restoring the font.');return
++            restore_font()
++        return
+     if args.ad_preview is not None:
+         if sys.stdin.isatty() and sys.stdout.isatty():
+             sys.stdout.write('\033[?1049h');sys.stdout.flush()
+@@ -1019,6 +1177,11 @@
+     if args.benchmark_status:print(prerender_v59.benchmark_status(APP));return
+     if not sys.stdin.isatty() or not sys.stdout.isatty():p.error('An interactive terminal is required.')
+     APP.mkdir(parents=True,exist_ok=True)
++    import fcntl
++    session_lock=(APP/'session.lock').open('a')
++    try:fcntl.flock(session_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
++    except BlockingIOError:print('Another Terminal Cinema session is active. Close it before starting playback.');session_lock.close();return
++    restore_font()
+     try:prerender_v59.ensure_benchmark(globals(),getattr(args,'no_zoom',False),args.benchmark)
+     except KeyboardInterrupt:
+         print('Calibration cancelled. Launch again to retry.');return
+--- v6.4/encoder.c
++++ v6.5/encoder.c
+@@ -3,11 +3,47 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <zlib.h>
++#include <errno.h>
+ static unsigned char *pixels;
+ static uint32_t *now,*prev,*prev2;
+ static char *full,*delta;
+ static unsigned char *compressed;
+ static int w,h,x0,y0,step;
++static uint64_t output_bytes,output_limit=512ull*1024*1024;
++static int budget_exceeded;
++static int permit_output(uint64_t size){
++ if(size>output_limit-output_bytes){budget_exceeded=1;return 0;}
++ output_bytes+=size;return 1;
++}
++static char component_text[256][4];
++static unsigned char component_length[256];
++
++static char *append_rgb(char *out,uint32_t color){
++ for(int shift=16;shift>=0;shift-=8){
++  unsigned component=(color>>shift)&255;
++  size_t len=component_length[component];
++  *out++=';';
++  memcpy(out,component_text[component],len);
++  out+=len;
++ }
++ return out;
++}
++
++static char *append_colors(char *out,uint32_t fg,uint32_t bg,int change_fg,int change_bg){
++ memcpy(out,"\033[",2);out+=2;
++ if(change_fg){
++  memcpy(out,"38;2",4);out+=4;
++  out=append_rgb(out,fg);
++ }
++ if(change_fg&&change_bg)*out++=';';
++ if(change_bg){
++  memcpy(out,"48;2",4);out+=4;
++  out=append_rgb(out,bg);
++ }
++ *out++='m';
++ return out;
++}
++
+ static uint32_t rgb(const unsigned char *p){
+  unsigned a[3];for(int i=0;i<3;i++){a[i]=((p[i]+step/2)/step)*step;if(a[i]>255)a[i]=255;}
+  return a[0]<<16|a[1]<<8|a[2];
+@@ -23,26 +59,46 @@
+      else s+=sprintf(s,"\033[%dC",x-cursor);
+     }else s+=sprintf(s,"\033[%d;%dH",y0+y/2,x0+x);
+    }
+-   if(u==l){if(bg!=u){s+=sprintf(s,"\033[48;2;%u;%u;%um",u>>16,(u>>8)&255,u&255);bg=u;}*s++=' ';}
++   if(u==l){if(bg!=u){s=append_colors(s,fg,u,0,1);bg=u;}*s++=' ';}
+    else {int flip=(fg==l)+(bg==u)>(fg==u)+(bg==l);uint32_t a=flip?l:u,b=flip?u:l;
+-    if(a!=fg&&b!=bg){s+=sprintf(s,"\033[38;2;%u;%u;%u;48;2;%u;%u;%um",a>>16,(a>>8)&255,a&255,b>>16,(b>>8)&255,b&255);fg=a;bg=b;}
+-    else if(a!=fg){s+=sprintf(s,"\033[38;2;%u;%u;%um",a>>16,(a>>8)&255,a&255);fg=a;}
+-    else if(b!=bg){s+=sprintf(s,"\033[48;2;%u;%u;%um",b>>16,(b>>8)&255,b&255);bg=b;}
++    if(a!=fg||b!=bg){
++     s=append_colors(s,a,b,a!=fg,b!=bg);
++     fg=a;bg=b;
++    }
+     memcpy(s,flip?"\342\226\204":"\342\226\200",3);s+=3;}
+    cursor=x+1;
+   }
+  }
+  if(s!=out){memcpy(s,"\033[0m",4);s+=4;}return s-out;
+ }
+-static int record(FILE *f,char *p,size_t n,size_t cap){
+- uLongf len=cap;if(compress2(compressed,&len,(unsigned char*)p,n,1)!=Z_OK)return 0;
++static int write_record(FILE *f,uLongf len){
+  uint32_t k=(uint32_t)len;unsigned char hdr[]={k&255,(k>>8)&255,(k>>16)&255,k>>24};
+- return fwrite(hdr,1,4,f)==4&&fwrite(compressed,1,len,f)==len;
++ return permit_output((uint64_t)len+4)&&fwrite(hdr,1,4,f)==4&&fwrite(compressed,1,len,f)==len;
++}
++static uLongf encode_record(const char *data,size_t size,size_t cap){
++ uLongf len=cap;
++ return compress2(compressed,&len,(const unsigned char*)data,size,1)==Z_OK?len:0;
++}
++static int record(FILE *f,const char *data,size_t size,size_t cap){
++ uLongf len=encode_record(data,size,cap);
++ return len&&write_record(f,len);
++}
++static int number(const char *s,int lo,int hi){
++ char *end;errno=0;long n=strtol(s,&end,10);
++ if(errno||end==s||*end||n<lo||n>hi)return -1;
++ return (int)n;
+ }
+ int main(int argc,char **argv){
+  if(argc!=7)return 2;
+- w=atoi(argv[1]);h=atoi(argv[2]);x0=atoi(argv[3]);y0=atoi(argv[4]);step=atoi(argv[5]);
++ const char *limit=getenv("TERMINAL_CINEMA_CACHE_LIMIT");
++ if(limit){char *end;errno=0;unsigned long long n=strtoull(limit,&end,10);
++  if(errno||end==limit||*end||n<4096||n>512ull*1024*1024)return 2;
++  output_limit=n;}
++
++ w=number(argv[1],2,512);h=number(argv[2],2,512);x0=number(argv[3],1,65535);y0=number(argv[4],1,65535);step=number(argv[5],1,64);
+  if(w<2||w>512||h<2||h>512||h%2||step<1||step>64||x0<1||y0<1)return 2;
++ for(unsigned value=0;value<256;value++)
++  component_length[value]=(unsigned char)snprintf(component_text[value],sizeof component_text[value],"%u",value);
+  size_t n=(size_t)w*h,cap=n*48+4096,zcap=compressBound(cap);
+  pixels=malloc(n*3);now=malloc(n*4);prev=calloc(n,4);prev2=malloc(n*4);full=malloc(cap);delta=malloc(cap);compressed=malloc(zcap);
+  FILE *f=fopen(argv[6],"wb");if(!f||!pixels||!now||!prev||!prev2||!full||!delta||!compressed)return 2;
+@@ -53,17 +109,26 @@
+    now[i]=rgb(pixels+3*i);
+    if(frames>=2&&now[i]!=prev2[i])changed++;
+   }
+-  size_t a=render(full,NULL),b=render(delta,frames?prev:NULL);
+-  if(!record(f,full,a,zcap)||!record(f,b>a?full:delta,b>a?a:b,zcap))return 3;
++  size_t a=render(full,NULL);
++  uLongf full_len=encode_record(full,a,zcap);
++  if(!full_len||!write_record(f,full_len))return budget_exceeded?4:3;
++  if(!frames){
++   if(!write_record(f,full_len))return budget_exceeded?4:3;
++  }else{
++   size_t b=render(delta,prev);
++   if(b>a||(b==a&&memcmp(full,delta,a)==0)){
++    if(!write_record(f,full_len))return budget_exceeded?4:3;
++   }else if(!record(f,delta,b,zcap))return budget_exceeded?4:3;
++  }
+   /* Optional two-step delta: skip one frame without repainting the viewport.
+      High-motion frames get an absent-record marker, not a third full image. */
+   size_t bridge=a;
+   if(frames>=2&&changed*5<n*3)bridge=render(delta,prev2);
+   if(bridge<a){
+-   if(!record(f,delta,bridge,zcap))return 3;
++   if(!record(f,delta,bridge,zcap))return budget_exceeded?4:3;
+   }else{
+    static const unsigned char absent[4]={0,0,0,0};
+-   if(fwrite(absent,1,4,f)!=4)return 3;
++   if(!permit_output(4)||fwrite(absent,1,4,f)!=4)return budget_exceeded?4:3;
+   }
+   uint32_t *tmp=prev2;prev2=prev;prev=now;now=tmp;frames++;
+  }
+--- v6.4/prerender_v59.py
++++ v6.5/prerender_v59.py
+@@ -1,13 +1,58 @@
+-import json,math,os,queue,re,select,shutil,signal,socket,struct,subprocess,tempfile,threading,time,zlib
++import json,math,os,queue,re,select,shutil,signal,socket,struct,subprocess,tempfile,threading,time,zlib,fcntl,termios,statistics
++from collections import deque
+ from pathlib import Path
+ from concurrent.futures import ThreadPoolExecutor
+ SEG=6
+ START=15
+ MAX_READY=3
++TEMP_LIMIT=512*1024*1024
++FREE_FLOOR=192*1024*1024
++RESUME_LIMIT=30.0
++
++def folder_usage(folder):
++    total=0
++    for path in folder.iterdir():
++        try:
++            if path.is_file():total+=path.stat().st_size
++        except FileNotFoundError:pass
++    return total
++
++class ResumeLedger:
++    """Conservative one-retry recovery: verify exact consumed packet streams.
++
++    The refreshed stream is prepared from the start, never seeked approximately.
++    Already played segments are discarded only after identity is proven. The
++    retry cost is bounded to a short prefix; changed encodings are rejected.
++    """
++    def __init__(self):self.entries=[];self.seconds=0.;self.valid=True;self.cursor=0
++    @staticmethod
++    def identity(item):
++        return (item.get('stream_signature'),round(item['duration'],3),round(item['offset'],3),len(item['index']))
++    def record(self,item):
++        if not self.valid:return
++        self.seconds+=item['duration'];signature=self.identity(item)
++        if self.seconds>RESUME_LIMIT or not signature[0]:self.valid=False;self.entries.clear();return
++        self.entries.append(signature)
++    def begin(self):
++        if not self.valid or not self.entries:raise ValueError('Playback prefix cannot be safely verified; reopen video')
++        self.cursor=0
++    def pending(self):return self.cursor<len(self.entries)
++    def verify(self,item):
++        if not self.pending() or self.identity(item)!=self.entries[self.cursor]:raise ValueError('Refreshed stream differs from played prefix; reopen video')
++        self.cursor+=1
++
++
++def atomic_json(path,data):
++    fd,name=tempfile.mkstemp(dir=path.parent,prefix='.'+path.name+'-')
++    try:
++        with os.fdopen(fd,'w') as f:json.dump(data,f);f.flush();os.fsync(f.fileno())
++        os.replace(name,path)
++    finally:
++        if os.path.exists(name):os.unlink(name)
+ 
+ def benchmark_profile(app):
+     try:
+-        d=json.loads((app/'benchmark-hd-v63.json').read_text())
++        d=json.loads((app/'benchmark-hd-v65.json').read_text())
+         if d['schema']!=2 or d['fps'] not in (12,15,20,24,30) or not 40<=int(d['columns'])<=320:raise ValueError()
+         for k in ('w','h','writes','prep_fps','load'):
+             if not isinstance(d[k],(int,float)) or not math.isfinite(d[k]) or d[k]<0:raise ValueError()
+@@ -18,11 +63,8 @@
+ def profile_columns(app):
+     d=benchmark_profile(app)
+     base=int(d['columns']) if d else 144
+-    try:return max(min(80,base),min(320,int(json.loads((app/'adaptive-hd-v64.json').read_text())['columns'])))
++    try:return max(min(80,base),min(320,int(json.loads((app/'adaptive-hd-v65.json').read_text())['columns'])))
+     except (OSError,ValueError,TypeError,KeyError,OverflowError):
+-        # One modest upward probe on a measured profile with ample headroom.
+-        if d and d['stable'] and d['load']<=.20 and d['prep_fps']>=2*d['fps']:
+-            return min(320,base+16)
+         return base
+ 
+ def profile_fps(app):
+@@ -110,7 +152,7 @@
+ def ensure_benchmark(g,no_zoom=False,force=False):
+     app=g['APP']
+     if benchmark_profile(app) and not force:return
+-    encoder=app/'prerender-v57';results=[];seen=set()
++    encoder=Path(g.get('CODE_ROOT',app))/'prerender-v57';results=[];seen=set()
+     if not encoder.is_file():raise ValueError('Native pre-render encoder unavailable')
+     old=g['preferred_columns']
+     print('\nYouTube | ONE-TIME DEVICE CALIBRATION\nTesting local HD decoding, pre-rendering and terminal drawing. Q cancels.',flush=True)
+@@ -152,10 +194,12 @@
+                 if possible:chosen=choose_candidate(possible)
+                 else:
+                     chosen=choose_candidate([r for r in results if r['fps']==12] or results)
++            if len(seen)==1:
++                # Requested zoom goals carry no information when the viewport did not change.
++                chosen=dict(chosen,columns=max(40,min(320,chosen['actual_columns'])))
+             chosen=dict(chosen,schema=2,source='1080',trials=results,calibrated_at=int(time.time()))
+-            path=app/'benchmark-hd-v63.json';tmpfile=path.with_suffix('.tmp')
+-            tmpfile.write_text(json.dumps(chosen,indent=2));tmpfile.replace(path)
+-            (app/'adaptive-hd-v64.json').unlink(missing_ok=True)
++            atomic_json(app/'benchmark-hd-v65.json',chosen)
++            (app/'adaptive-hd-v65.json').unlink(missing_ok=True)
+     finally:
+         g['preferred_columns']=old;g['clear']()
+     print(benchmark_status(app),flush=True)
+@@ -177,7 +221,7 @@
+     fps,busy=recent[-1]
+     if busy>.92:return min(4,level+2)
+     if busy>.82 or (fps<19 and busy>.65):return min(4,level+1)
+-    if len(recent)>=3 and all(b<.25 for f,b in recent):return max(0,level-1)
++    if len(recent)>=3 and all(f>=22 and b<.25 for f,b in recent):return max(0,level-1)
+     return level
+ 
+ def next_level(level,fps,busy):
+@@ -185,39 +229,66 @@
+     if fps>=22 and busy<.55:return max(0,level-1)
+     return level
+ 
+-def save_profile(app,cols,observations):
+-    path=app/'adaptive-hd-v64.json'
++def save_profile(app,cols,observations,demand=()):
++    path=app/'adaptive-hd-v65.json'
+     d=benchmark_profile(app);base=int(d['columns']) if d else 144
+     target=next_columns(cols,observations)
+     # Never extend the probe without three healthy segments and a real
+     # completed-frame rate near target. Back off immediately under pressure.
+-    if target>cols and (len(observations)<3 or not all(f>=22 and b<.25 for f,b in observations[-3:])):
++    if target>cols and (len(observations)<3 or not all(f>=22 and b<.25 for f,b in observations[-3:]) or len(demand)<3 or not all(demand[-3:])):
+         target=cols
+     if target<cols and cols>base:target=min(base,target)
+     target=min(320,target)
+     try:
+-        tmp=path.with_suffix('.tmp')
+-        tmp.write_text(json.dumps({'columns':target,'last_observations':observations[-6:]}))
+-        tmp.replace(path)
++        atomic_json(path,{'columns':target,'last_observations':observations[-6:]})
+     except OSError:pass
+ 
+-def probe(path):
+-    d=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(path)],timeout=20))
++def probe(path, validate_audio_packets=False, video_duration_only=False):
++    count_packets = ['-count_packets'] if validate_audio_packets else []
++    d=json.loads(subprocess.check_output(['ffprobe','-v','error',*count_packets,'-show_streams','-show_format','-of','json',str(path)],timeout=20))
+     v=next(x for x in d['streams'] if x.get('codec_type')=='video' and not x.get('disposition',{}).get('attached_pic'))
+     dur=float(d['format']['duration']);origin=float(d['format'].get('start_time') or 0)
++    if video_duration_only:
++        try:
++            vd=float(v.get('duration'))
++            if math.isfinite(vd) and vd>0:dur=vd
++        except (ValueError,TypeError):pass
+     offset=max(0,float(v.get('start_time') or origin)-origin)
+     if not math.isfinite(dur) or dur<=0:raise ValueError('Invalid segment duration')
+     try:
+         a,b=map(float,v.get('display_aspect_ratio','').split(':'));aspect=a/b
+     except (ValueError,ZeroDivisionError):aspect=int(v['width'])/int(v['height'])
+-    return dur,int(v['height']),any(x.get('codec_type')=='audio' for x in d['streams']),offset,aspect
+-
+-def geometry(cols,rows,aspect):
++    audio = next((x for x in d['streams'] if x.get('codec_type') == 'audio'), None)
++    has_audio = audio is not None and (
++        not validate_audio_packets or int(audio.get('nb_read_packets') or 0) > 0
++    )
++    return dur,int(v['height']),has_audio,offset,aspect
++
++def cell_ratio(cols,rows):
++    try:
++        r,c,px,py=struct.unpack('HHHH',fcntl.ioctl(1,termios.TIOCGWINSZ,b'\0'*8))
++        if (c,r)==(cols,rows) and px>0 and py>0:
++            ratio=(px/c)/(py/r)
++            if .25<=ratio<=1.:return ratio
++    except (OSError,ValueError,struct.error):pass
++    return .5
++
++def geometry(cols,rows,aspect,ratio=None):
+     if cols<20 or rows<8:raise ValueError('Terminal too small')
+-    aspect=max(.2,min(5,aspect));w=min(cols-2,512);h=min((rows-2)*2,512)
++    aspect=max(.2,min(5,aspect))/(2*(ratio if ratio is not None else cell_ratio(cols,rows)));w=min(cols-2,512);h=min((rows-2)*2,512)
+     if w/h>aspect:w=max(2,int(h*aspect))
+     else:h=max(2,int(w/aspect)//2*2)
+     return w,h,(cols-w)//2+1,(rows-h//2)//2+1
++
++def decode_record(compressed,w,h):
++    limit=w*h*48+4096
++    if len(compressed)>limit+limit//100+128:raise ValueError('Frame cache record exceeds compressed size limit')
++    d=zlib.decompressobj()
++    try:data=d.decompress(compressed,limit+1)
++    except zlib.error as e:raise ValueError('Invalid compressed frame cache') from e
++    if len(data)>limit or d.unconsumed_tail or d.unused_data or not d.eof:
++        raise ValueError('Frame cache record exceeds limit or is incomplete')
++    return data
+ 
+ def index_frames(path):
+     idx=[];end=path.stat().st_size
+@@ -238,11 +309,11 @@
+ class Pipeline:
+     def __init__(self,folder,encoder,inputs,maps,cols,rows,fps,height,step,expected_duration=None):
+         self.folder=folder;self.encoder=encoder;self.inputs=inputs;self.maps=maps
+-        self.cols=cols;self.rows=rows;self.fps=fps;self.height=height;self.step=step;self.level=1;self.observations=[]
++        self.cols=cols;self.rows=rows;self.cell_ratio=cell_ratio(cols,rows);self.fps=fps;self.height=height;self.step=step;self.level=1;self.observations=[]
+         self.ready=queue.Queue(MAX_READY);self.stop=threading.Event();self.done=threading.Event()
+-        self.error=None;self.children=set();self.lock=threading.Lock();self.log=(folder/'pipeline.log').open('wb');self.seconds=0;self.expected_duration=expected_duration
+-    def tune(self,rate,busy):
+-        self.observations.append((rate*24/self.fps,busy))
++        self.error=None;self.children=set();self.lock=threading.Lock();self.log=(folder/'pipeline.log').open('wb');self.seconds=0;self.video_seconds=0.;self.expected_duration=expected_duration;self.demand=[];self.peak_temp_bytes=0;self.resume_verify=False;self.transcode_segments=False
++    def tune(self,rate,busy,demand=False):
++        self.observations.append((rate*24/self.fps,busy));self.demand.append(bool(demand))
+         self.level=runtime_level(self.level,self.observations)
+     def spawn(self,args,**kw):
+         with self.lock:
+@@ -252,24 +323,36 @@
+     def forget(self,p):
+         with self.lock:self.children.discard(p)
+     def start(self):
+-        self.download=self.spawn(['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-y',*self.inputs,*self.maps,'-c','copy','-f','segment','-segment_time',str(SEG),'-reset_timestamps','1','-segment_format','matroska',str(self.folder/'media-%06d.mkv')],stdout=subprocess.DEVNULL)
++        # Optional isolated long-GOP experiment. Production retains lossless copy.
++        codec=['-c','copy'] if not self.transcode_segments else ['-c:v','libx264','-preset','ultrafast','-crf','16','-threads','2','-force_key_frames',f'expr:gte(t,n_forced*{SEG})','-c:a','copy']
++        self.download=self.spawn(['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-xerror','-y',*self.inputs,*self.maps,*codec,'-f','segment','-segment_time',str(SEG),'-reset_timestamps','1','-segment_format','matroska',str(self.folder/'media-%06d.mkv')],stdout=subprocess.DEVNULL)
+         self.monitor=threading.Thread(target=self.throttle,daemon=True);self.monitor.start()
+         self.worker=threading.Thread(target=self.produce,daemon=True);self.worker.start()
+     def throttle(self):
+         stopped=False
+         while not self.stop.wait(.025):
+-            if self.download.poll() is not None:return
++            if self.done.is_set():return
+             try:
+-                if shutil.disk_usage(self.folder).free<192*1024*1024:
+-                    self.error='Low storage: preparation stopped';self.download.kill();return
++                if shutil.disk_usage(self.folder).free<FREE_FLOOR:
++                    self.fail_budget('Low storage: preparation stopped');return
+                 files=list(self.folder.glob('media-*.mkv'));count=len(files)
+-                try:disk=sum(f.stat().st_size for f in files)+sum(f.stat().st_size for f in self.folder.glob('frames-*.bin'))
+-                except FileNotFoundError:continue
+-                if disk>512*1024*1024:
+-                    self.error='Temporary media exceeded 512 MiB safety budget';self.download.kill();return
++                disk=folder_usage(self.folder);self.peak_temp_bytes=max(self.peak_temp_bytes,disk)
++                if disk>TEMP_LIMIT:
++                    self.fail_budget('Temporary media exceeded 512 MiB safety budget');return
++                if self.download.poll() is not None:continue
++                # Use count hysteresis only; disk pressure stops the session
++                # instead of deadlocking a downloader before its next keyframe.
+                 if count>=6 and not stopped:os.killpg(self.download.pid,signal.SIGSTOP);stopped=True
+                 elif count<=3 and stopped:os.killpg(self.download.pid,signal.SIGCONT);stopped=False
+             except OSError:return
++    def fail_budget(self,message):
++        self.error=message;self.stop.set()
++        with self.lock:children=list(self.children)
++        for child in children:
++            if child.poll() is None:
++                try:os.killpg(child.pid,signal.SIGKILL)
++                except ProcessLookupError:pass
++
+     def produce(self):
+         try:
+             i=0
+@@ -285,16 +368,31 @@
+                     try:self.ready.put(item,timeout=.2);break
+                     except queue.Full:pass
+                 if self.stop.is_set():break
+-                self.seconds+=item['duration'];i+=1
+-            if not self.stop.is_set() and self.expected_duration is not None and self.seconds<self.expected_duration-max(.75,min(2.,self.expected_duration*.01)):
+-                self.error=f'Incomplete media transfer: {self.seconds:.1f}s of {self.expected_duration:.1f}s prepared. Reopen to retry.'
++                self.seconds+=item['duration'];self.video_seconds+=len(item['index'])/self.fps;i+=1
++            if not self.stop.is_set() and self.expected_duration is not None:
++                tolerance=max(.75,min(2.,self.expected_duration*.01))
++                if min(self.seconds,self.video_seconds)<self.expected_duration-tolerance:
++                    self.error=f'Incomplete video transfer: {self.video_seconds:.1f}s video of {self.expected_duration:.1f}s expected. Reopen to retry.'
+         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,StopIteration) as e:
+             if not self.stop.is_set():self.error=self.error or str(e)
+         finally:self.done.set()
++    def stream_signature(self,media):
++        cmd=['ffmpeg','-nostdin','-v','error','-xerror','-protocol_whitelist','file,pipe','-i',str(media),'-map','0:v:0','-map','0:a:0?','-c','copy','-f','streamhash','-hash','sha256','pipe:1']
++        child=self.spawn(cmd,stdout=subprocess.PIPE)
++        try:
++            data,_=child.communicate(timeout=15)
++            if child.returncode or len(data)>1024 or not re.search(rb'(?m)^0,v,SHA256=[a-f0-9]{64}$',data):return None
++            return data.decode('ascii').strip()
++        except (OSError,ValueError,subprocess.SubprocessError):return None
++        finally:
++            if child.poll() is None:child.kill();child.wait()
++            self.forget(child)
++
+     def prepare(self,media,i):
+-        duration,height,audio,offset,aspect=probe(media)
++        duration,height,audio,offset,aspect=probe(media, validate_audio_packets=True)
++        signature=self.stream_signature(media) if self.resume_verify and self.video_seconds<RESUME_LIMIT else None
+         if self.height is not None and height!=self.height:raise ValueError('HD source changed')
+-        w,h,x,y=geometry(self.cols,self.rows,aspect)
++        w,h,x,y=geometry(self.cols,self.rows,aspect,self.cell_ratio)
+         path=self.folder/f'frames-{i:06d}.bin'
+         level=self.level;step=(2,4,6,8,8)[level]
+         # Preserve the physical viewport. Only the emergency tier sacrifices spatial samples.
+@@ -303,21 +401,28 @@
+         vf=f'fps={self.fps},scale={sw}:{sh}:flags=lanczos+accurate_rnd'
+         if (sw,sh)!=(w,h):vf+=f',scale={w}:{h}:flags=neighbor'
+         vf+=',setsar=1'
+-        p=self.spawn(['ffmpeg','-nostdin','-v','error','-threads','2','-i',str(media),'-map','0:v:0','-an','-sn','-dn','-filter_threads','2','-vf',vf,'-pix_fmt','rgb24','-f','rawvideo','pipe:1'],stdout=subprocess.PIPE)
++        # Exact native file cap plus continuous aggregate monitor. The reserved
++        # margin reduces overshoot by concurrent media writers; aggregate quota
++        # remains a monitored soft bound rather than an OS filesystem quota.
++        cap=min(TEMP_LIMIT-folder_usage(self.folder)-16*1024*1024,shutil.disk_usage(self.folder).free-FREE_FLOOR)
++        if cap<4096:raise ValueError('Insufficient frame-cache storage budget')
++        p=self.spawn(['ffmpeg','-nostdin','-v','error','-xerror','-threads','2','-i',str(media),'-map','0:v:0','-an','-sn','-dn','-filter_threads','2','-vf',vf,'-pix_fmt','rgb24','-f','rawvideo','pipe:1'],stdout=subprocess.PIPE)
+         q=None
+         try:
+-            q=self.spawn([str(self.encoder),str(w),str(h),str(x),str(y),str(step),str(path)],stdin=p.stdout,stdout=subprocess.DEVNULL);p.stdout.close()
++            q=self.spawn([str(self.encoder),str(w),str(h),str(x),str(y),str(step),str(path)],stdin=p.stdout,stdout=subprocess.DEVNULL,env=dict(os.environ,TERMINAL_CINEMA_CACHE_LIMIT=str(cap)));p.stdout.close()
+             while q.poll() is None:
+                 if self.stop.wait(.15):raise InterruptedError()
+-                if shutil.disk_usage(self.folder).free<192*1024*1024:raise ValueError('Insufficient frame-cache storage')
++                if shutil.disk_usage(self.folder).free<FREE_FLOOR:raise ValueError('Insufficient frame-cache storage')
++            if q.returncode==4:raise ValueError('Frame cache reached reserved storage limit')
+             if q.returncode or p.wait(timeout=15):raise ValueError('Frame encoding failed')
+             idx=index_frames(path)
++            if len(idx)/self.fps < duration-offset-max(.75,2/self.fps):raise ValueError('Incomplete video coverage in prepared segment')
+         finally:
+             for c in (p,q):
+                 if c is not None:
+                     if c.poll() is None:c.kill();c.wait()
+                     self.forget(c)
+-        return dict(media=media,cache=path,index=idx,duration=duration,height=height,audio=audio,offset=offset,w=w,h=h,sw=sw,sh=sh,step=step)
++        return dict(media=media,cache=path,index=idx,duration=duration,height=height,audio=audio,offset=offset,w=w,h=h,sw=sw,sh=sh,step=step,level=level,ready_at=time.monotonic(),stream_signature=signature)
+     def close(self):
+         self.stop.set()
+         with self.lock:children=list(self.children)
+@@ -333,16 +438,24 @@
+             if t:t.join(timeout=25)
+         self.log.close()
+ 
++_write_metrics=threading.local()
++
+ def draw(fd,data,timeout=.35):
+     start=time.monotonic();deadline=start+timeout;v=memoryview(data)
+     progressive=timeout==1.25
+     idle=start+.35 if progressive else deadline
++    cancel=getattr(_write_metrics,'cancel',None)
+     while v:
++        if cancel is not None and cancel.is_set():return False
+         left=min(deadline,idle)-time.monotonic()
+-        if left<=0 or not select.select([], [fd], [], left)[1]:return False
++        if left<=0:return False
++        if not select.select([], [fd], [], min(left,.025) if cancel is not None else left)[1]:
++            if cancel is not None:continue
++            return False
+         try:n=os.write(fd,v[:32768])
+         except (BlockingIOError,InterruptedError):continue
+         if n<=0:return False
++        _write_metrics.accepted=getattr(_write_metrics,'accepted',0)+n
+         v=v[n:]
+         if progressive:idle=time.monotonic()+.35
+     return True
+@@ -350,48 +463,82 @@
+ class Audio:
+     def __init__(self,pipe,media,volume,muted):
+         self.pipe=pipe;self.sock=None;self.proc=None;self.pos=None;self.buf=b'';self.next_clock_query=0.
++        self.eof_at=None;self.ipc_ended=False;self.request_id=6304;self.request_pending=None;self.clock_rtt_ms=0.;self.cache_paused=False;self.backward_replies=0;self.last_sample_at=None;self.max_clock_rtt_ms=0.;self.spawn_at=time.monotonic();self.connected_at=None
+         self.path=pipe.folder/('a'+media.stem[-6:]+'.sock');self.path.unlink(missing_ok=True)
+         self.proc=pipe.spawn(['mpv','--no-config','--vid=no','--ao=opensles','--no-terminal','--input-terminal=no','--pause=yes',f'--volume={volume}',f'--mute={"yes" if muted else "no"}',f'--input-ipc-server={self.path}','--',str(media)],stdout=subprocess.DEVNULL)
+         try:
+             deadline=time.monotonic()+8
+             while time.monotonic()<deadline:
++                if getattr(self.pipe,'stop',None) is not None and self.pipe.stop.is_set():raise InterruptedError('Audio startup cancelled')
+                 if self.proc.poll() is not None:raise ValueError('Audio could not open')
+                 s=socket.socket(socket.AF_UNIX);s.settimeout(.25)
+                 try:s.connect(str(self.path));self.sock=s;break
+                 except OSError:s.close();time.sleep(.05)
+             if self.sock is None:raise ValueError('Audio IPC unavailable')
+-            self.send('observe_property',1,'time-pos')
++            self.connected_at=time.monotonic();self.sock.settimeout(.035)
++            self.send('observe_property',1,'time-pos');self.send('observe_property',2,'paused-for-cache')
+         except BaseException:self.close();raise
+     def send(self,*args):
++        if self.ipc_ended or self.eof_at is not None:return
+         self.sock.sendall((json.dumps({'command':list(args)})+'\n').encode())
++    def finish_ipc(self):
++        # mpv announces natural EOF before closing clients and draining audio.
++        # Keep the playback loop running until the process has actually exited.
++        if self.eof_at is None:
++            try:self.proc.wait(timeout=.25)
++            except subprocess.TimeoutExpired:
++                raise ValueError('Audio IPC ended while mpv was running')
++        self.ipc_ended=True
++        return self.pos
++
+     def poll(self):
+         now=time.monotonic()
+-        if now>=self.next_clock_query:
++        if self.eof_at is not None and now-self.eof_at>3.:
++            raise ValueError('Audio did not exit after end of file')
++        if self.ipc_ended:return self.pos
++
++        query_failed=False
++        pending=getattr(self,'request_pending',None)
++        if self.eof_at is None and now>=self.next_clock_query and (pending is None or now-pending[1]>.35):
+             self.next_clock_query=now+.10
+-            try:self.sock.sendall(b'{"command":["get_property","time-pos"],"request_id":6304}\n')
++            self.request_id=getattr(self,'request_id',6304)+1
++            self.request_pending=(self.request_id,now)
++            try:self.sock.sendall((json.dumps({'command':['get_property','time-pos'],'request_id':self.request_id})+'\n').encode())
+             except (BrokenPipeError,ConnectionResetError):
+-                # mpv closes its IPC socket slightly before process exit.
+-                try:self.proc.wait(timeout=.25)
+-                except subprocess.TimeoutExpired:raise ValueError('Audio IPC closed while mpv was running')
+-                return self.pos
+-        while select.select([self.sock],[],[],0)[0]:
++                # Read any buffered end-file event before classifying closure.
++                query_failed=True
++        for _ in range(8):
++            if not select.select([self.sock],[],[],0)[0]:break
+             try:data=self.sock.recv(65536)
+             except ConnectionResetError:data=b''
+-            if not data:
+-                try:self.proc.wait(timeout=.25)
+-                except subprocess.TimeoutExpired:raise ValueError('Audio IPC ended before mpv exited')
+-                break
++            if not data:return self.finish_ipc()
+             self.buf+=data
+             if len(self.buf)>1048576:raise ValueError('Audio IPC response exceeded limit')
+             while b'\n' in self.buf:
+                 line,self.buf=self.buf.split(b'\n',1)
+                 try:
+                     o=json.loads(line)
++                    if not isinstance(o,dict):continue
++                    if o.get('event')=='end-file' and o.get('reason')=='eof':
++                        if self.eof_at is None:self.eof_at=now
+                     clock_event=o.get('event')=='property-change' and o.get('name')=='time-pos'
+-                    clock_reply=o.get('request_id')==6304 and o.get('error')=='success'
++                    pending=getattr(self,'request_pending',None)
++                    clock_reply=bool(pending and o.get('request_id')==pending[0] and o.get('error')=='success')
++                    if clock_reply:
++                        self.clock_rtt_ms=(time.monotonic()-pending[1])*1000;self.request_pending=None
++                        self.max_clock_rtt_ms=max(getattr(self,'max_clock_rtt_ms',0.),self.clock_rtt_ms)
+                     value=o.get('data')
+-                    if (clock_event or clock_reply) and isinstance(value,(int,float)) and math.isfinite(value):self.pos=float(value)
+-                except (ValueError,TypeError):pass
++                    if o.get('event')=='property-change' and o.get('name')=='paused-for-cache':self.cache_paused=value is True
++                    if (clock_event or clock_reply) and type(value) in (int,float) and 0<=value<=1000000 and math.isfinite(value):
++                        if self.pos is None or value>=self.pos:
++                            self.pos=float(value);self.last_sample_at=time.monotonic();self.backward_replies=0
++                        elif clock_reply and self.pos-value>.5:
++                            # Only independent current query replies qualify, not
++                            # delayed property events. There is no seek UI here.
++                            self.backward_replies=getattr(self,'backward_replies',0)+1
++                            if self.backward_replies>=3:raise RuntimeError('Audio clock discontinuity; reopen video')
++                except (ValueError,TypeError,OverflowError):pass
++        if query_failed:return self.finish_ipc()
+         return self.pos
+     def close(self):
+         if self.sock:self.sock.close()
+@@ -409,7 +556,7 @@
+ def sync_reply(data):
+     return re.search(rb'\x1b\[\?2026;[12]\$y',data) is not None
+ 
+-def detect_sync(fd):
++def detect_sync(fd,unrelated=None):
+     # Older or incompatible Termux builds get the original unsynchronized
+     # renderer. Never assume TERM=xterm-256color implies feature support.
+     if os.environ.get('TERMINAL_CINEMA_SYNC','auto').lower() in ('off','0','false'):
+@@ -423,9 +570,16 @@
+         except BlockingIOError:continue
+         if not part:break
+         data+=part
+-        if sync_reply(data):return True
+-        if re.search(rb'\x1b\[\?2026;[034]\$y',data):break
++        reply=re.search(rb'\x1b\[\?2026;[0-4]\$y',data)
++        if reply:
++            other=data[:reply.start()]+data[reply.end():]
++            if b'q' in other.lower() or b'\x03' in other:raise KeyboardInterrupt()
++            if unrelated is not None:unrelated(other)
++            return sync_reply(reply.group())
+         if data in (b'q',b'Q',b'\x03'):raise KeyboardInterrupt()
++    if data:
++        if b'q' in data.lower() or b'\x03' in data:raise KeyboardInterrupt()
++        if unrelated is not None:unrelated(data)
+     return False
+ 
+ def select_record(frames,i,last,valid):
+@@ -445,12 +599,84 @@
+     finally:
+         if not ok:
+             # CAN exits a truncated escape; end the batch even on failure.
+-            draw(fd,b'\x18\x1b[0m'+SYNC_END)
++            cancel=getattr(_write_metrics,'cancel',None);_write_metrics.cancel=None
++            try:draw(fd,b'\x18\x1b[0m'+SYNC_END,.10)
++            finally:_write_metrics.cancel=cancel
+     return ok,ok
+ 
+-def audio_estimate(pos,observed,now,paused):
++class FrameOutput:
++    """One in-flight frame plus a single replaceable pending frame.
++
++    Only this worker touches frame records and terminal output during playback.
++    The caller joins it before closing the cache, drawing UI or changing FDs.
++    """
++    def __init__(self,frames,display):
++        self.frames=frames;self.display=display;self.cv=threading.Condition()
++        self.cancel=threading.Event();self.pending=None;self.active=False;self.closed=False
++        self.error=None;self.last=-1;self.valid=False;self.coalesced=0;self.max_pending=0
++        self.busy=0.;self.success=0;self.first_ok=False;self.attempts=0;self.last_completed=-1
++        self.thread=threading.Thread(target=self.loop,name='terminal-output');self.thread.start()
++    def submit(self,i):
++        with self.cv:
++            if self.error:raise self.error
++            if self.closed:raise RuntimeError('Terminal writer stopped')
++            if self.pending is not None:self.coalesced+=1
++            self.pending=i;self.max_pending=1;self.cv.notify_all()
++    def check(self):
++        with self.cv:
++            if self.error:raise self.error
++    def idle(self):
++        with self.cv:return self.pending is None and not self.active
++    def discard(self):
++        with self.cv:
++            if self.pending is not None:self.pending=None;self.coalesced+=1
++    def loop(self):
++        _write_metrics.cancel=self.cancel
++        try:
++            while True:
++                with self.cv:
++                    self.cv.wait_for(lambda:self.closed or self.pending is not None)
++                    if self.closed and self.pending is None:return
++                    i=self.pending;self.pending=None;self.active=True
++                try:
++                    t=time.monotonic();slot=select_record(self.frames,i,self.last,self.valid)
++                    self.valid=self.display(i,slot);self.last=i;self.attempts+=1
++                    if self.valid:self.last_completed=i
++                    if i==0:self.first_ok=self.valid
++                    else:
++                        self.busy+=time.monotonic()-t;self.success+=int(self.valid)
++                finally:
++                    with self.cv:self.active=False;self.cv.notify_all()
++        except BaseException as exc:
++            with self.cv:self.error=exc;self.pending=None;self.closed=True;self.cv.notify_all()
++        finally:_write_metrics.cancel=None
++    def close(self,drain=False):
++        with self.cv:
++            self.closed=True
++            if not drain:
++                self.cancel.set();self.pending=None
++            self.cv.notify_all()
++        # draw() and decode_record() are bounded; do not close their FD/cache
++        # while in use. Normal shutdown drains only the newest pending frame.
++        self.thread.join(3.0)
++        if self.thread.is_alive():
++            self.cancel.set();self.thread.join()
++        self.check()
++
++
++def audio_estimate(pos,observed,now,paused,limit=.35):
+     if paused:return pos
+-    return pos+min(.35,max(0.,now-observed))
++    return pos+min(limit,max(0.,now-observed))
++
++class ClockCadence:
++    def __init__(self):self.gaps=deque(maxlen=6)
++    def observe(self,seconds):
++        if 0<seconds<=.35:self.gaps.append(seconds)
++    def reset(self):self.gaps.clear()
++    @property
++    def limit(self):
++        if len(self.gaps)<3:return .35
++        return min(.35,max(.10,max(self.gaps)+.025))
+ 
+ def first_picture(fd,display,clear_first):
+     # A full frame uses absolute cursor positions. It needs no screen erase
+@@ -472,71 +698,147 @@
+     return Audio(pipe,media,*settings)
+ 
+ def playback(g,pipe,item,fd,settings,stats,clear_first=True,preloaded=None,warm_next=None):
+-    a=None;frames=item['index'];fps=pipe.fps;counts=[0,0,0];failed=0;bytes_written=0;consecutive=0;first_ok=False
+-    start=time.monotonic();wall_start=None;pause_start=None;pause_total=0.;completed=False;paused=False;last=-1;ok=False;written=attempted=0;busy=0.;lastpos=-1.;advance=start;observed=start;clock_updates=0;max_clock_gap=0.
++    a=None;output=None;frames=item['index'];fps=pipe.fps;counts=[0,0,0];failed=0;bytes_written=0;consecutive=0;first_ok=False
++    start=time.monotonic();wall_start=None;pause_start=None;pause_total=0.;completed=False;paused=False;last=-1;ok=False;written=attempted=0;busy=0.;lastpos=None;advance=start;observed=start;clock_updates=0;max_clock_gap=0.;unchanged=payload_writes=accepted=skipped=0;intervals=deque(maxlen=4096);cache_ms=writer_ms=0.;last_write=None;cadence=ClockCadence();peak_clock_rtt=0.;last_completed=-1;audio_ready_ms=0.;audio_first_sample_ms=None;audio_socket_ms=None
+     try:
+-        if item['audio']:a=ready_audio(pipe,item['media'],settings,preloaded)
++        if item['audio']:
++            if getattr(pipe,'async_output',False):
++                # Starting/preloading mpv must not prevent Q from being read.
++                with ThreadPoolExecutor(max_workers=1,thread_name_prefix='audio-ready') as pool:
++                    future=pool.submit(ready_audio,pipe,item['media'],settings,preloaded)
++                    while not future.done():
++                        if g['event_key'](0) in ('q','esc'):
++                            pipe.stop.set()
++                            try:future.result().close()
++                            except (OSError,ValueError,InterruptedError,RuntimeError,subprocess.SubprocessError):pass
++                            return 3
++                        time.sleep(.015)
++                    a=future.result()
++            else:a=ready_audio(pipe,item['media'],settings,preloaded)
++        if a:
++            audio_ready_ms=(time.monotonic()-start)*1000
++            if getattr(a,'connected_at',None) is not None:audio_socket_ms=(a.connected_at-a.spawn_at)*1000
+         with item['cache'].open('rb') as f:
+             counts=[0,0,0];failed=0;bytes_written=0
+             def display(i,slot):
+-                nonlocal failed,bytes_written,consecutive
++                nonlocal failed,bytes_written,consecutive,unchanged,payload_writes,accepted,cache_ms,writer_ms,last_write,last_completed
++                decode_at=time.monotonic()
+                 off,n=frames[i][int(slot)];f.seek(off)
++                cap=item['w']*item['h']*48+4096
++                if not 0<n<=cap+cap//100+128:raise ValueError(f'Invalid cache size at frame {i}')
+                 prefix=b'' if slot else b'\x18\x1b[0m'+(SYNC_END if getattr(pipe,'sync_capable',False) and not getattr(pipe,'sync',False) else b'')
+-                data=prefix+zlib.decompress(f.read(n))
++                try:
++                    data=prefix+decode_record(f.read(n),item['w'],item['h'])
++                except (zlib.error,ValueError) as exc:
++                    raise ValueError(f'Frame cache is corrupt at frame {i}, record {int(slot)}') from exc
++                cache_ms+=(time.monotonic()-decode_at)*1000
++                _write_metrics.accepted=0;t0=time.monotonic()
+                 good,pipe.sync=present_frame(fd,data,getattr(pipe,'sync',False))
+-                if good:counts[int(slot)]+=1;bytes_written+=len(data);consecutive=0
++                t1=time.monotonic();writer_ms+=(t1-t0)*1000;accepted+=_write_metrics.accepted
++                if good:
++                    counts[int(slot)]+=1;bytes_written+=len(data);consecutive=0;last_completed=i
++                    if data:
++                        payload_writes+=1
++                        if last_write is not None:intervals.append((t1-last_write)*1000)
++                        last_write=t1
++                    else:unchanged+=1
+                 else:failed+=1;consecutive+=1
++                if consecutive>=3:raise ValueError('Terminal cannot finish frames. Reopen video after lowering terminal load.')
+                 return good
+-            ok=first_picture(fd,display,clear_first);first_ok=ok;last=0
+-            start=time.monotonic();wall_start=start;advance=observed=start
+-            if a:a.send('set_property','pause',False)
+-            warm_at=0.
+-            while True:
+-                if warm_next is not None and time.monotonic()>=warm_at:
+-                    warm_next();warm_at=time.monotonic()+.4
+-                k=g['event_key'](0)
+-                if k in ('q','esc'):return 3
+-                if g['size']()!=(pipe.cols,pipe.rows):raise ValueError('Terminal resized; reopen video')
+-                if k==' ':
+-                    paused=not paused
+-                    if paused:pause_start=time.monotonic()
+-                    elif pause_start is not None:pause_total+=time.monotonic()-pause_start;pause_start=None
+-                    if a:a.send('set_property','pause',paused)
+-                    elif paused:pause_at=time.monotonic()
+-                    else:start+=time.monotonic()-pause_at
+-                if k=='m':
+-                    settings[1]=not settings[1]
+-                    if a:a.send('set_property','mute',settings[1])
+-                if k in ('9','0'):
+-                    settings[0]=max(0,min(100,settings[0]+(5 if k=='0' else -5)))
+-                    if a:a.send('set_property','volume',settings[0])
+-                now=time.monotonic()
+-                if a:
+-                    rc=a.proc.poll()
+-                    if rc is not None:
+-                        if rc:raise ValueError('Audio playback failed')
+-                        break
+-                    pos=a.poll()
+-                    if pos is None:pos=0.
+-                    if pos!=lastpos:
+-                        if lastpos>=0 and not paused:max_clock_gap=max(max_clock_gap,now-observed)
+-                        clock_updates+=1;lastpos=pos;advance=observed=now
+-                    if paused:advance=observed=now
+-                    elif now-advance>12:raise ValueError('Audio clock stalled')
+-                    # Interpolate briefly between mpv property notifications.
+-                    if lastpos>=0:pos=audio_estimate(pos,observed,now,paused)
+-                else:
+-                    pos=(pause_at if paused else now)-start
+-                    if pos>=item['duration']:break
+-                i=max(0,min(len(frames)-1,int((pos-item['offset'])*fps)))
+-                if i>last and not paused:
+-                    attempted+=1;t=time.monotonic();ok=display(i,select_record(frames,i,last,ok))
+-                    if ok:written+=1
+-                    busy+=time.monotonic()-t;last=i
+-                    if consecutive>=3:
+-                        if hasattr(pipe,'tune'):pipe.tune(0.,1.)
+-                        raise ValueError('Terminal cannot finish frames. Adaptive HD will lower its next-session target; reopen video.')
+-                time.sleep(.006)
++            try:
++                if getattr(pipe,'async_output',False):
++                    if clear_first:draw(fd,b'\x18\x1b[0m\x1b[2J')
++                    output=FrameOutput(frames,display);output.submit(0)
++                    while not output.idle():
++                        output.check()
++                        if g['event_key'](0) in ('q','esc'):return 3
++                        time.sleep(.006)
++                    output.check();first_ok=output.first_ok;ok=first_ok;last=0
++                else:ok=first_picture(fd,display,clear_first);first_ok=ok;last=0
++                start=time.monotonic();wall_start=start;advance=observed=start
++                if a:a.send('set_property','pause',False)
++                warm_at=0.
++                while True:
++                    if output is not None:output.check()
++                    if warm_next is not None and time.monotonic()>=warm_at:
++                        warm_next();warm_at=time.monotonic()+.4
++                    k=g['event_key'](0)
++                    if k in ('q','esc'):return 3
++                    if g['size']()!=(pipe.cols,pipe.rows):raise ValueError('Terminal resized; reopen video')
++                    if k==' ':
++                        paused=not paused;cadence.reset()
++                        if paused:
++                            pause_start=time.monotonic()
++                            if output is not None:output.discard()
++                        elif pause_start is not None:pause_total+=time.monotonic()-pause_start;pause_start=None
++                        if a:a.send('set_property','pause',paused)
++                        elif paused:pause_at=time.monotonic()
++                        else:start+=time.monotonic()-pause_at
++                    if k=='m':
++                        settings[1]=not settings[1]
++                        if a:a.send('set_property','mute',settings[1])
++                    if k in ('9','0'):
++                        settings[0]=max(0,min(100,settings[0]+(5 if k=='0' else -5)))
++                        if a:a.send('set_property','volume',settings[0])
++                    now=time.monotonic()
++                    if a:
++                        rc=a.proc.poll()
++                        if rc is not None:
++                            if rc:raise ValueError('Audio playback failed')
++                            if lastpos is None:raise ValueError('Audio ended before a valid playback clock was received')
++                            a.close()
++                            a = None
++                            # The picture may extend past the last audio packet.
++                            # Resume from at least the last scheduled frame.
++                            position = max(0.0, lastpos or 0., last / fps + item['offset'])
++                            start = now - position
++                            if paused:pause_at = now
++                            continue
++                        pos=a.poll();now=time.monotonic();peak_clock_rtt=max(peak_clock_rtt,getattr(a,'max_clock_rtt_ms',0.))
++                        if pos is not None and (lastpos is None or pos>lastpos):
++                            if lastpos is not None and not paused:
++                                max_clock_gap=max(max_clock_gap,now-observed);cadence.observe(now-observed)
++                            if lastpos is None:audio_first_sample_ms=(now-start)*1000
++                            clock_updates+=1;lastpos=pos;advance=observed=now
++                        if paused:advance=observed=now
++                        elif lastpos is None and now-advance>5:raise ValueError('Audio startup clock unavailable')
++                        elif now-advance>12:raise ValueError('Audio clock stalled')
++                        # Interpolate briefly between mpv property notifications.
++                        pos=0. if lastpos is None else audio_estimate(lastpos,observed,now,paused or getattr(a,'cache_paused',False),cadence.limit)
++                    else:
++                        pos=(pause_at if paused else now)-start
++                        if pos>=item['duration']:
++                            if output is not None and last<len(frames)-1:
++                                i=len(frames)-1;skipped+=max(0,i-last-1);attempted+=1;output.submit(i);last=i
++                            break
++                    i=max(0,min(len(frames)-1,int((pos-item['offset'])*fps)))
++                    if i>last and not paused:
++                        skipped+=max(0,i-last-1);attempted+=1
++                        if output is not None:output.submit(i)
++                        else:
++                            t=time.monotonic();ok=display(i,select_record(frames,i,last,ok))
++                            if ok:written+=1
++                            busy+=time.monotonic()-t
++                        last=i
++                    time.sleep(.006)
++                if output is not None:
++                    drain_deadline=time.monotonic()+2.7
++                    while not output.idle():
++                        output.check()
++                        if g['event_key'](0) in ('q','esc'):return 3
++                        if time.monotonic()>drain_deadline:raise ValueError('Terminal did not finish final frame')
++                        time.sleep(.006)
++                    output.check()
++                    if output.last_completed!=len(frames)-1:raise ValueError('Terminal did not complete final frame')
++                completed=True
++            finally:
++                if output is not None:
++                    try:output.close(drain=completed)
++                    except BaseException:completed=False;raise
++                    finally:
++                        written=output.success;first_ok=output.first_ok;busy=output.busy;skipped+=output.coalesced
++                        if consecutive>=3 and hasattr(pipe,'tune'):pipe.tune(0.,1.)
++                elif consecutive>=3 and hasattr(pipe,'tune'):pipe.tune(0.,1.)
+         completed=True
+         return 0
+     finally:
+@@ -544,35 +846,44 @@
+         if a:a.close()
+         elapsed=max(.01,end-(wall_start or start)-pause_total-(end-pause_start if pause_start is not None else 0))
+         rate=min(fps,(written+int(first_ok))/elapsed);load=min(1.,busy/elapsed)
+-        if completed and elapsed>=2 and len(frames)>=fps*2:pipe.tune(rate,load)
+-        with stats.open('a') as f:f.write(f"source={item['height']}p | cached={len(frames)} | viewport={item['w']}x{item['h']} | samples={item['sw']}x{item['sh']} | rgb-step={item['step']} | target={fps} | offered={attempted/elapsed:.1f} | written={rate:.1f} | writer={load*100:.0f}% | full={counts[0]} | delta={counts[1]} | bridge={counts[2]} | incomplete={failed} | bytes={bytes_written} | clock_updates={clock_updates} | clock_gap_ms={max_clock_gap*1000:.0f}\n")
++        max_clock_gap=max(max_clock_gap,end-observed) if item['audio'] and not paused else max_clock_gap
++        max_gap=max(intervals,default=0.)
++        p95=sorted(intervals)[int((len(intervals)-1)*.95)] if intervals else 0.
++        p99=sorted(intervals)[int((len(intervals)-1)*.99)] if intervals else 0.
++        writer_load=min(1.,writer_ms/1000/elapsed)
++        demand=payload_writes>=fps*elapsed*.80 and bytes_written/elapsed>=100000 and p95<=2000/fps and skipped<=fps*elapsed*.05
++        if completed and elapsed>=2 and len(frames)>=fps*2:
++            if isinstance(pipe,Pipeline):pipe.tune(rate,writer_load,demand)
++            else:pipe.tune(rate,writer_load)
++        with stats.open('a') as f:f.write(f"source={item['height']}p | cached={len(frames)} | viewport={item['w']}x{item['h']} | samples={item['sw']}x{item['sh']} | rgb-step={item['step']} | target={fps} | offered={attempted/elapsed:.1f} | written={rate:.1f} | writer={load*100:.0f}% | full={counts[0]} | delta={counts[1]} | bridge={counts[2]} | incomplete={failed} | bytes={bytes_written} | clock_updates={clock_updates} | clock_gap_ms={max_clock_gap*1000:.0f} | updates={payload_writes} | unchanged={unchanged} | skipped={skipped} | accepted_bytes={accepted} | cache_ms={cache_ms:.1f} | write_ms={writer_ms:.1f} | write_load={writer_load*100:.1f}% | p95_gap_ms={p95:.1f} | p99_gap_ms={p99:.1f} | max_gap_ms={max_gap:.1f} | demand={int(demand)} | prepared_level={item.get('level',-1)} | requested_level={getattr(pipe,'level',-1)} | queue_lead_ms={max(0.,(wall_start or start)-item.get('ready_at',wall_start or start))*1000:.0f} | coalesced={output.coalesced if output is not None else 0} | output_worker={int(output is not None)} | last_completed={last_completed} | clock_rtt_ms={peak_clock_rtt:.1f} | clock_cap_ms={cadence.limit*1000:.0f} | audio_ready_ms={audio_ready_ms:.1f} | audio_socket_ms={audio_socket_ms if audio_socket_ms is not None else -1} | audio_first_sample_ms={audio_first_sample_ms if audio_first_sample_ms is not None else -1}\n")
+ 
+ def run(g,url,quality,force_fallback,locked,ad,no_zoom,full_buffer=True,source='1800'):
+     quality,source,locked='balanced','1080',False
+     app=g['APP'];stats=app/'playback.log.stats';log=g['BUFFER_LOG'];ad=g['new_ad_session']()
+-    encoder=app/'prerender-v57'
++    encoder=Path(g.get('CODE_ROOT',app))/'prerender-v57'
+     if not encoder.is_file():raise ValueError('Native pre-render encoder missing; reinstall update.')
+-    stats.write_text('V6.4 Adaptive HD: completed terminal writes, not physical screen refresh\n')
++    stats.write_text('V6.5 Adaptive HD: timeline states and nonempty kernel writes; not physical screen refresh\n')
+     try:
+         with tempfile.TemporaryDirectory(prefix='roll-',dir=app) as tmp:
+             folder=Path(tmp);phase=time.monotonic();info=None
+             if Path(url).is_file():
+-                local=Path(url).resolve();title=local.name;inputs=['-i',str(local)];maps=['-map','0:v:0','-map','0:a:0?'];height=None;expected=probe(local)[0]
++                local=Path(url).resolve();title=local.name;inputs=['-protocol_whitelist','file,pipe','-i',str(local)];maps=['-map','0:v:0','-map','0:a:0?'];height=None;expected=probe(local,video_duration_only=True)[0]
+             else:
+                 info=g['buffered_metadata'](url,folder,phase,ad,source);title=g['clean'](info.get('title') or 'Video');height=int(info['height']);expected=float(info['duration'])
+                 try:inputs,maps,_,_=g['remote_inputs'](info,0)
+                 except ValueError:
+                     local=g['full_buffer_download'](url,info,folder,phase,ad)
+-                    inputs=['-i',str(local)];maps=['-map','0:v:0','-map','0:a:0?']
++                    inputs=['-protocol_whitelist','file,pipe','-i',str(local)];maps=['-map','0:v:0','-map','0:a:0?']
+             # Single adaptive HD profile; font density learns between sessions.
+             old_pref=g['preferred_columns'];goal=profile_columns(app)
+             g['preferred_columns']=lambda q,l=False:goal
+             try:
+                 with g['zoom'](not no_zoom,quality,locked):
+                     cols,rows=g['size']();fps=profile_fps(app);step=4
+-                    pipe=Pipeline(folder,encoder,inputs,maps,cols,rows,fps,height,step,expected);pipe.start();fd=None
++                    with stats.open('a') as f:f.write(f'Font target={goal} | terminal={cols}x{rows} | cell_ratio={cell_ratio(cols,rows):.3f}\n')
++                    pipe=Pipeline(folder,encoder,inputs,maps,cols,rows,fps,height,step,expected);pipe.async_output=True;pipe.resume_verify=bool(info);pipe.start();fd=None
+                     try:
+-                        pending=[];settings=[100,False];started=False;retried=False
++                        pending=[];settings=[100,False];started=False;retried=False;ledger=ResumeLedger();resuming=False
+                         warm=None;previous_geometry=None
+                         audio_pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='next-audio')
+                         def warm_next():
+@@ -598,21 +909,47 @@
+                                         eta='';elapsed=now-wait
+                                         if not started and sec>0 and elapsed>1:eta=f' | ETA ~{max(0,START-sec)*elapsed/sec:.0f}s'
+                                         g['prep_screen'](title,(f'Pre-rendered {sec:.1f}s / {START}s'+eta) if not started else 'Preparing next local segment',wait,folder,ad);tick=int(now);shown_wait=True
++                                if pipe.error:pending.clear()
+                                 if not pending:
+                                     if pipe.error:
+-                                        if not started and info and not retried:
+-                                            retried=True;pipe.close()
++                                        retryable=any(word in pipe.error.lower() for word in ('transfer','incomplete video','http','network'))
++                                        if info and not retried and retryable and (not started or (ledger.valid and ledger.entries)):
++                                            retried=True;sync=getattr(pipe,'sync',False);sync_capable=getattr(pipe,'sync_capable',False)
++                                            pipe.close()
++                                            if warm is not None:
++                                                try:warm[1].result().close()
++                                                except (OSError,ValueError,InterruptedError,RuntimeError,subprocess.SubprocessError):pass
++                                                warm=None
+                                             for pat in ('media-*.mkv','frames-*.bin'):
+                                                 for f in folder.glob(pat):f.unlink(missing_ok=True)
+-                                            local=g['full_buffer_download'](url,info,folder,time.monotonic(),ad)
+-                                            pipe=Pipeline(folder,encoder,['-i',str(local)],['-map','0:v:0','-map','0:a:0?'],cols,rows,fps,height,step,expected);pipe.start();continue
++                                            fresh=g['buffered_metadata'](url,folder,time.monotonic(),ad,source)
++                                            if fresh.get('id')!=info.get('id') or int(fresh['height'])!=height or abs(float(fresh['duration'])-expected)>1:raise ValueError('Refreshed media identity differs from original')
++                                            if started:
++                                                ledger.begin();resuming=True
++                                                if fresh.get('format_id')!=info.get('format_id'):raise ValueError('Refreshed video format changed; reopen video')
++                                                inputs,maps,_,_=g['remote_inputs'](fresh,0)
++                                            else:
++                                                local=g['full_buffer_download'](url,fresh,folder,time.monotonic(),ad)
++                                                inputs=['-protocol_whitelist','file,pipe','-i',str(local)];maps=['-map','0:v:0','-map','0:a:0?']
++                                            info=fresh;previous_geometry=None
++                                            pipe=Pipeline(folder,encoder,inputs,maps,cols,rows,fps,height,step,expected)
++                                            pipe.async_output=True;pipe.resume_verify=True;pipe.sync=sync;pipe.sync_capable=sync_capable;pipe.start()
++                                            with stats.open('a') as out:out.write('Transport recovery: refreshing media and validating consumed prefix\n')
++                                            continue
+                                         raise ValueError(pipe.error)
++                                    if resuming and ledger.pending():raise ValueError('Refreshed stream ended before the played prefix was verified')
+                                     break
+                                 if fd is None:
+                                     fd=os.open('/dev/tty',os.O_RDWR|os.O_NONBLOCK)
+-                                    pipe.sync=detect_sync(fd);pipe.sync_capable=pipe.sync
++                                    pipe.sync=detect_sync(fd,g.get('preserve_input'));pipe.sync_capable=pipe.sync
+                                     with stats.open('a') as out:out.write('Presentation: '+('synchronized' if pipe.sync else 'compatibility')+'\n')
+                                 item=pending.pop(0)
++                                if resuming and ledger.pending():
++                                    ledger.verify(item);item['cache'].unlink(missing_ok=True);item['media'].unlink(missing_ok=True)
++                                    if not ledger.pending():
++                                        resuming=False
++                                        with stats.open('a') as out:out.write('Transport recovery: consumed prefix verified; resuming at segment boundary\n')
++                                    continue
+                                 geom=(item['w'],item['h'])
+                                 clear_first=not started or shown_wait or previous_geometry!=geom
+                                 previous_geometry=geom
+@@ -624,13 +961,14 @@
+                                 rc=playback(g,pipe,item,fd,settings,stats,clear_first,preloaded,warm_next)
+                                 item['cache'].unlink(missing_ok=True);item['media'].unlink(missing_ok=True)
+                                 if rc:return rc
++                                if info and not retried:ledger.record(item)
+                                 if not pending:
+                                     try:pending.append(pipe.ready.get_nowait())
+                                     except queue.Empty:pass
+                         return 0
+                     finally:
+                         if fd is not None:
+-                            try:draw(fd,b'\x18\x1b[0m'+(SYNC_END if getattr(pipe,'sync',False) else b'')+b'\x1b[2J\x1b[H\x1b[?25h]')
++                            try:draw(fd,b'\x18\x1b[0m'+(SYNC_END if getattr(pipe,'sync_capable',False) else b'')+b'\x1b[2J\x1b[H\x1b[?25h]')
+                             finally:os.close(fd)
+                         try:
+                             pipe.close()
+@@ -640,9 +978,12 @@
+                                 if warm is not None and not warm[1].cancelled():
+                                     try:warm[1].result().close()
+                                     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):pass
+-                        try:shutil.copyfile(folder/'pipeline.log',log)
++                        try:
++                            with (folder/'pipeline.log').open('rb') as raw:
++                                raw.seek(max(0,raw.seek(0,2)-262144));content=raw.read().decode(errors='replace')
++                            log.write_text(re.sub(r'(?im)^(.*(?:authorization|cookie|proxy-authorization)\s*:\s*).*$','[redacted credential header]',re.sub(r'https?://[^\s\"\']+','[redacted media URL]',content)))
+                         except OSError:pass
+-                        if not no_zoom and .8*goal<=cols<=1.2*goal:save_profile(app,goal,pipe.observations)
++                        if not no_zoom and .8*goal<=cols<=1.2*goal:save_profile(app,goal,pipe.observations,pipe.demand)
+             finally:g['preferred_columns']=old_pref
+     except (g['BufferCancelled'],KeyboardInterrupt):return 130
+     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,StopIteration) as e:
+@@ -688,7 +1029,7 @@
+     with tempfile.TemporaryDirectory() as tmp:
+         p=Path(tmp);assert profile_columns(p)==144 and profile_fps(p)==24
+         d=dict(r(240,30),schema=2)
+-        (p/'benchmark-hd-v63.json').write_text(json.dumps(d))
++        (p/'benchmark-hd-v65.json').write_text(json.dumps(d))
+         assert profile_fps(p)==30 and profile_columns(p)==240
+         save_profile(p,240,[(10,.95),(10,.95)])
+         assert profile_columns(p)<240
+--- v6.4/update.py
++++ v6.5/update.py
+@@ -2,7 +2,7 @@
+ """Opt-in GitHub Releases updater for Terminal Cinema."""
+ import contextlib, fcntl, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+ from pathlib import Path
+-from urllib.request import Request, urlopen
++from urllib.request import Request, build_opener, HTTPRedirectHandler
+ from urllib.parse import urlsplit
+ APP=Path.home()/'.local/share/youtube-v4'
+ PREFIX=Path(os.environ.get('PREFIX',sys.prefix))
+@@ -16,8 +16,19 @@
+     if not m: raise ValueError('Expected a numeric release tag such as v5.2')
+     return tuple(int(x or 0) for x in m.groups())
+ 
++def active_root():
++    try:modern='current/update.py' in LAUNCH.read_text()
++    except OSError:modern=False
++    active=APP/'current'
++    if modern:
++        target=active.resolve()
++        if target.parent!=(APP/'releases').resolve() or not (target/'app.py').is_file():raise ValueError('Active installation pointer invalid')
++        return target
++    return APP
++
+ def installed():
+-    s=(APP/'app.py').read_text()
++    source=active_root()/'app.py'
++    s=source.read_text()
+     m=re.search(r"ArgumentParser\(description=['\"]YouTube V(\d+\.\d+(?:\.\d+)?)",s)
+     if not m: raise ValueError('Cannot identify installed app version; update skipped.')
+     return m.group(1)
+@@ -25,48 +36,135 @@
+ def save(c):
+     fd,name=tempfile.mkstemp(dir=APP,prefix='.updater-')
+     try:
+-        with os.fdopen(fd,'w') as f: json.dump(c,f)
++        with os.fdopen(fd,'w') as f:json.dump(c,f);f.flush();os.fsync(f.fileno())
+         os.replace(name,CONFIG)
++        sync_dir(APP)
+     finally:
+         if os.path.exists(name): os.unlink(name)
+ 
+ def load():
+     if not CONFIG.exists(): return {}
+-    return json.loads(CONFIG.read_text())
++    config=json.loads(CONFIG.read_text())
++    if not isinstance(config,dict):
++        raise ValueError('Invalid updater configuration. Reset it with --update-repo OWNER/REPO.')
++    for k in ('checked','attempted'):
++        if k in config and (type(config[k]) not in (int,float) or not 0<=config[k]<1e12):raise ValueError('Invalid updater timestamp. Reset with --update-repo OWNER/REPO.')
++    if 'repo' in config and not isinstance(config['repo'],str):raise ValueError('Invalid updater repository. Reset with --update-repo OWNER/REPO.')
++    if 'enabled' in config and type(config['enabled']) is not bool:raise ValueError('Invalid updater flag. Reset with --update-repo OWNER/REPO.')
++    return config
+ 
+ def validate_repo(repo):
+     if not REPO.fullmatch(repo) or repo.split('/')[1] in ('.','..'): raise ValueError('Use GitHub OWNER/REPO, not a URL.')
+     return repo
+ 
++def sync_dir(path):
++    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
++    try:os.fsync(fd)
++    finally:os.close(fd)
++
++@contextlib.contextmanager
++def config_lock():
++    APP.mkdir(parents=True,exist_ok=True)
++    with (APP/'updater.lock').open('a') as lock:
++        fcntl.flock(lock,fcntl.LOCK_EX)
++        yield
++
++DOWNLOAD_HOSTS=frozenset(('github.com','api.github.com','release-assets.githubusercontent.com','objects.githubusercontent.com'))
++def validate_download_url(url):
++    u=urlsplit(url)
++    if u.scheme!='https' or u.hostname not in DOWNLOAD_HOSTS or u.username or u.password or u.port not in (None,443):
++        raise ValueError('Unexpected download host or credentials.')
++    return url
++
++class ReleaseRedirect(HTTPRedirectHandler):
++    def redirect_request(self,req,fp,code,msg,headers,newurl):
++        validate_download_url(newurl)
++        return super().redirect_request(req,fp,code,msg,headers,newurl)
++
++
+ def read_url(url,limit,timeout):
+-    req=Request(url,headers={'User-Agent':'Terminal-Cinema-Updater/1','Accept':'application/vnd.github+json' if 'api.github.com/' in url else 'application/octet-stream'})
+-    with urlopen(req,timeout=timeout) as r:
+-        host=urlsplit(r.geturl())
+-        if host.scheme!='https' or not (host.hostname in ('github.com','api.github.com','release-assets.githubusercontent.com','objects.githubusercontent.com') or (host.hostname or '').endswith('.githubusercontent.com')): raise ValueError('Unexpected download host.')
++    req=Request(validate_download_url(url),headers={'User-Agent':'Terminal-Cinema-Updater/1','Accept':'application/vnd.github+json' if urlsplit(url).hostname=='api.github.com' else 'application/octet-stream'})
++    with build_opener(ReleaseRedirect()).open(req,timeout=timeout) as r:
++        validate_download_url(r.geturl())
+         data=r.read(limit+1)
+         if len(data)>limit: raise ValueError('Update exceeds size limit.')
+         return data
++
++MANIFEST='release-manifest.json';SIGNATURE='release-manifest.sig'
++PAYLOAD_MEMBERS=frozenset(('app.py','update.py','prerender_v59.py','encoder.c','buffer-input.conf','verify_v6.py','activate.py'))
++def checked_asset(release,repo,tag,name,max_size):
++    matches=[a for a in release.get('assets',[]) if a.get('name')==name and a.get('state')=='uploaded']
++    if len(matches)!=1:raise ValueError('Release must contain exactly one '+name+' asset.')
++    a=matches[0];digest=a.get('digest') or '';url=a.get('browser_download_url','')
++    if not re.fullmatch(r'sha256:[0-9a-fA-F]{64}',digest):raise ValueError('Release has no valid SHA-256 digest.')
++    if url!=f'https://github.com/{repo}/releases/download/{tag}/{name}':raise ValueError('Asset URL does not match configured repository and tag.')
++    if not 0<int(a.get('size',0))<=max_size:raise ValueError('Invalid release asset size.')
++    return url,digest[7:].lower(),int(a['size'])
++
++def get_asset(release,repo,tag,name,limit):
++    url,digest,size=checked_asset(release,repo,tag,name,limit)
++    data=read_url(url,limit,15)
++    if len(data)!=size or hashlib.sha256(data).hexdigest()!=digest:raise ValueError('Release asset integrity verification failed.')
++    return data
++
++def verify_signed_manifest(release,repo,tag,installer_digest,installer_size):
++    pin=APP/'release-public-key.pem'
++    if not pin.exists():return False
++    if not pin.is_file() or pin.is_symlink() or not 0<pin.stat().st_size<=16384:raise ValueError('Invalid pinned release key')
++    if not shutil.which('openssl'):raise ValueError('OpenSSL required for pinned signature verification')
++    manifest=get_asset(release,repo,tag,MANIFEST,65536)
++    signature=get_asset(release,repo,tag,SIGNATURE,16384)
++    with tempfile.TemporaryDirectory(dir=APP,prefix='.manifest-') as td:
++        m=Path(td)/'manifest';sig=Path(td)/'signature';m.write_bytes(manifest);sig.write_bytes(signature)
++        proc=subprocess.run(['openssl','dgst','-sha256','-verify',str(pin),'-signature',str(sig),str(m)],capture_output=True,timeout=10)
++        if proc.returncode:raise ValueError('Release manifest signature rejected')
++    d=json.loads(manifest)
++    if not isinstance(d,dict) or d.get('schema')!=1 or d.get('repo')!=repo or d.get('tag')!=tag:raise ValueError('Manifest identity mismatch')
++    commit=d.get('commit')
++    if not isinstance(commit,str) or not re.fullmatch(r'[0-9a-f]{40}',commit) or commit!=release.get('target_commitish'):raise ValueError('Manifest commit mismatch')
++    if set(d.get('payload_members',[]))!=PAYLOAD_MEMBERS or len(d['payload_members'])!=len(PAYLOAD_MEMBERS):raise ValueError('Manifest payload inventory mismatch')
++    assets=d.get('assets',{})
++    if not isinstance(assets,dict) or assets.get(ASSET)!={'sha256':installer_digest,'size':installer_size}:raise ValueError('Manifest installer mismatch')
++    # The actual release asset convention includes the leading v.
++    source='terminal-cinema-v'+tag.removeprefix('v')+'-source.tar.gz'
++    _,source_digest,source_size=checked_asset(release,repo,tag,source,16*1024*1024)
++    if assets.get(source)!={'sha256':source_digest,'size':source_size}:raise ValueError('Manifest source mismatch')
++    return True
++
++def pin_release_key(source):
++    key=Path(source).expanduser()
++    if not key.is_file() or not 0<key.stat().st_size<=16384:raise ValueError('Invalid release public key file')
++    data=key.read_bytes()
++    if b'PRIVATE KEY' in data or b'BEGIN PUBLIC KEY' not in data:raise ValueError('Only a public key may be pinned')
++    if not shutil.which('openssl'):raise ValueError('OpenSSL required to pin release key')
++    APP.mkdir(parents=True,exist_ok=True)
++    with config_lock():
++        fd,name=tempfile.mkstemp(dir=APP,prefix='.public-key-')
++        try:
++            with os.fdopen(fd,'wb') as f:f.write(data);f.flush();os.fsync(f.fileno())
++            result=subprocess.run(['openssl','pkey','-pubin','-in',name,'-noout'],capture_output=True,timeout=10)
++            if result.returncode:raise ValueError('Invalid PEM public key')
++            os.replace(name,APP/'release-public-key.pem');sync_dir(APP)
++        finally:
++            if os.path.exists(name):os.unlink(name)
++    print('Pinned release public key. Future updates require its signed manifest.')
++
+ 
+ def choose(release,repo,current):
+     if release.get('draft') or release.get('prerelease'): return None
+     tag=release['tag_name']
+     if version(tag)<=version(current): return None
+-    matches=[a for a in release.get('assets',[]) if a.get('name')==ASSET and a.get('state')=='uploaded']
+-    if len(matches)!=1: raise ValueError('Release must contain exactly one youtube-update.sh asset.')
+-    a=matches[0]; digest=a.get('digest') or ''; url=a.get('browser_download_url','')
+-    if not re.fullmatch(r'sha256:[0-9a-fA-F]{64}',digest): raise ValueError('Release has no valid SHA-256 digest.')
+-    expected=f'https://github.com/{repo}/releases/download/{tag}/{ASSET}'
+-    if url.lower()!=expected.lower(): raise ValueError('Asset URL does not match configured repository and tag.')
+-    if not 0<int(a.get('size',0))<=MAX: raise ValueError('Invalid release asset size.')
+-    return tag,url,digest[7:].lower(),int(a['size'])
+-
+-def launcher():
+-    return f'#!{PREFIX}/bin/bash\nexec "{PREFIX}/bin/python" "$HOME/.local/share/youtube-v4/update.py" "$@"\n'
+-
+-def restore_launcher():
++    url,digest,size=checked_asset(release,repo,tag,ASSET,MAX)
++    return tag,url,digest,size
++
++def launcher(legacy=False):
++    location='update.py' if legacy else 'current/update.py'
++    return f'#!{PREFIX}/bin/bash\nexec "{PREFIX}/bin/python" "$HOME/.local/share/youtube-v4/{location}" "$@"\n'
++
++def restore_launcher(legacy=False):
+     fd,name=tempfile.mkstemp(dir=LAUNCH.parent,prefix='.youtube-launch-')
+     try:
+-        with os.fdopen(fd,'w') as f: f.write(launcher())
++        with os.fdopen(fd,'w') as f: f.write(launcher(legacy))
+         os.chmod(name,0o755);os.replace(name,LAUNCH)
+     finally:
+         if os.path.exists(name):os.unlink(name)
+@@ -76,53 +174,86 @@
+     if not repo:
+         if force: print('No repository configured. Use YouTube --update-repo OWNER/REPO when ready.')
+         return
+-    if not force and (not c.get('enabled') or time.time()-c.get('checked',0)<3600):return
++    if not force and (not c.get('enabled') or (time.time()-c.get('checked',0)<3600 or time.time()-c.get('attempted',0)<60)):return
+     validate_repo(repo)
+     with open(APP/'updater.lock','a') as lock:
+         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+         except BlockingIOError:return
+         c=load()
+-        if c.get('repo')!=repo or (not force and (not c.get('enabled') or time.time()-c.get('checked',0)<3600)):return
+-        c['checked']=time.time();save(c)
++        if c.get('repo')!=repo or (not force and (not c.get('enabled') or (time.time()-c.get('checked',0)<3600 or time.time()-c.get('attempted',0)<60))):return
++        c['attempted']=time.time();save(c)
+         current=installed()
+         release=json.loads(read_url(f'https://api.github.com/repos/{repo}/releases/latest',2*1024*1024,5))
+         asset=choose(release,repo,current)
+         if not asset:
++            c['checked']=time.time();save(c)
+             if force:print(f'YouTube {current} is up to date.')
+             return
+         tag,url,digest,size=asset
++        signed=verify_signed_manifest(release,repo,tag,digest,size)
++        if signed:print('Verified independently pinned release signature.',flush=True)
+         print(f'YouTube: downloading {tag} from {repo}...',flush=True)
+         data=read_url(url,MAX,15)
+         if len(data)!=size or hashlib.sha256(data).hexdigest()!=digest: raise ValueError('Update integrity verification failed.')
+         with tempfile.TemporaryDirectory(dir=APP,prefix='.release-') as d:
+             f=Path(d)/ASSET;f.write_bytes(data)
+             subprocess.run(['bash','-n',str(f)],check=True)
+-            try:
+-                subprocess.run(['bash',str(f)],check=True)
+-                if version(installed())!=version(tag):raise ValueError('Installer did not report the release version.')
+-            finally:restore_launcher()
++            subprocess.run(['bash',str(f)],check=True)
++            if version(installed())!=version(tag):raise ValueError('Installer did not report the release version.')
++        c['checked']=time.time();save(c)
+         print(f'YouTube {tag} installed.',flush=True)
++
++def rollback():
++    with (APP/'install.lock').open('a') as lock:
++        fcntl.flock(lock,fcntl.LOCK_EX)
++        active=active_root()
++        if active==APP:raise ValueError('No versioned installation active')
++        previous=(active/'previous-generation.txt').read_text().strip()
++        if previous=='none':raise ValueError('No previous installation to roll back to')
++        if previous=='legacy':
++            if not (APP/'app.py').is_file():raise ValueError('Legacy rollback files unavailable')
++            restore_launcher(True)
++        else:
++            target=(APP/previous).resolve();releases=(APP/'releases').resolve()
++            if target.parent!=releases or not all((target/f).is_file() for f in ('app.py','update.py','prerender_v59.py','prerender-v57')):raise ValueError('Previous version is unavailable or outside retention; use the verified stable installer.')
++            with tempfile.TemporaryDirectory(dir=APP,prefix='.rollback-') as tmp:
++                link=Path(tmp)/'current';link.symlink_to(target.relative_to(APP));os.replace(link,APP/'current');sync_dir(APP)
++        print('Rolled back to Terminal Cinema',installed())
+ 
+ def main():
+     args=sys.argv[1:]
+     try:
++        if args==['--rollback']:rollback();return
++        if args and args[0]=='--pin-release-key':
++            if len(args)!=2:raise ValueError('Usage: YouTube --pin-release-key PUBLIC_KEY.pem')
++            pin_release_key(args[1]);return
+         if args and args[0]=='--update-repo':
+             if len(args)!=2:raise ValueError('Usage: YouTube --update-repo OWNER/REPO')
+-            repo=validate_repo(args[1]);save({'repo':repo,'enabled':True,'checked':0});print(f'Automatic updates enabled from {repo}. Only use a repository you trust to run code.');return
++            repo=validate_repo(args[1])
++            with config_lock():save({'repo':repo,'enabled':True,'checked':0})
++            print(f'Automatic updates enabled from {repo}. Only use a repository you trust to run code.');return
+         if args==['--updates-off']:
+-            c=load();c['enabled']=False;save(c);print('Automatic checks disabled.');return
++            with config_lock():
++                c=load();c['enabled']=False;save(c)
++            print('Automatic checks disabled.');return
+         if args==['--updates-on']:
+-            c=load()
+-            if not c.get('repo'):raise ValueError('Configure a trusted repository first.')
+-            c['enabled']=True;c['checked']=0;save(c);print('Automatic checks enabled.');return
++            with config_lock():
++                c=load()
++                if not c.get('repo'):raise ValueError('Configure a trusted repository first.')
++                c['enabled']=True;c['checked']=0;c['attempted']=0;save(c)
++            print('Automatic checks enabled.');return
+         if args==['--update-status']:
+-            c=load();print('Installed:',installed());print('Repository:',c.get('repo','not configured'));print('Automatic:', 'on' if c.get('enabled') else 'off');return
++            c=load();print('Installed:',installed());print('Repository:',c.get('repo','not configured'));print('Automatic:', 'on' if c.get('enabled') else 'off');print('Release signature:', 'pinned / required' if (APP/'release-public-key.pem').exists() else 'not pinned');return
+         if args==['--update']:
+             check(True);return
+         if not args or not args[0].startswith('--'):
+             check()
+     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:
+         print('YouTube updater:',e,file=sys.stderr)
+-        if args and args[0] in ('--update','--update-repo','--updates-on','--updates-off','--update-status'):return 1
+-    os.execv(sys.executable,[sys.executable,str(APP/'app.py'),*args])
++        if args and args[0] in ('--update','--update-repo','--updates-on','--updates-off','--update-status','--rollback','--pin-release-key'):return 1
++    try:code=active_root()
++    except (OSError,ValueError) as e:
++        print('YouTube:',e,file=sys.stderr);return 1
++    if not (code/'app.py').is_file():code=Path(__file__).resolve().parent
++    os.execv(sys.executable,[sys.executable,str(code/'app.py'),*args])
+ if __name__=='__main__':sys.exit(main())
+--- v6.4/verify_v6.py
++++ v6.5/verify_v6.py
+@@ -1,4 +1,4 @@
+-"""Regression tests for the assembled 6.4 test release."""
++"""Regression tests for the assembled 6.5 test release."""
+ import json
+ import os
+ from pathlib import Path
+@@ -15,11 +15,11 @@
+     import app
+     import update
+     import prerender_v59 as render
+-    assert app.VERSION=="6.4"
++    assert app.VERSION=="6.5"
+     app.APP.mkdir(parents=True,exist_ok=True)
+     (app.APP/"app.py").write_text((root/"app.py").read_text())
+-    assert update.installed()=="6.4"
+-    assert update.version("v6.4")>update.version("v6.0")
++    assert update.installed()=="6.5"
++    assert update.version("v6.5")>update.version("v6.0")
+     assert "[height=1080]" in app.source_format("1080")
+     # Browser settings, safe URL normalization and clear-history confirmation.
+     b=app.Browser(SimpleNamespace(quality=None,cinema=False,no_zoom=True,fallback=False))
+@@ -53,7 +53,7 @@
+         assert len(b.pages)<=48
+     finally:b.close()
+     # Test channel remains separate from stable update selection.
+-    assert update.choose({'draft':False,'prerelease':True,'tag_name':'v6.4'},'J2Cplus/terminal-cinema','6.4') is None
++    assert update.choose({'draft':False,'prerelease':True,'tag_name':'v6.5'},'J2Cplus/terminal-cinema','6.5') is None
+     # Doctor/status work without a terminal and never reveal private media URLs.
+     for flag,expected in [('--doctor','Local diagnostics'),('--benchmark-status','Not calibrated')]:
+         output=subprocess.check_output([sys.executable,str(root/'app.py'),flag],text=True)
+@@ -61,4 +61,4 @@
+     # Existing regression tests cover actual first-picture behavior and audio fallback.
+     render.handoff_test()
+     render.calibration_test()
+-print('6.4: original playback engine, browser cache, URL normalization, history, update isolation and diagnostics passed.')
++print('6.5: original playback engine, browser cache, URL normalization, history, update isolation and diagnostics passed.')

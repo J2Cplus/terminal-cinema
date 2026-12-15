@@ -1,0 +1,33 @@
+name: V6.5 independent audit integration gate
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'updates/v65/**'
+      - '.github/workflows/v65-audit-gate.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: updates/v65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install distro test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-numpy ffmpeg mpv gcc clang zlib1g-dev
+      - name: Full audited integration suite (no publication)
+        run: bash qa-v65.sh
+      - name: Preserve successful and failed test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v65-audit-${{ github.sha }}
+          path: |
+            updates/v65/qa-results/
+            updates/v65/dist/
+          if-no-files-found: warn
