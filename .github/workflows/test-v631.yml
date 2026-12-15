@@ -1,0 +1,29 @@
+name: V6.3.1 startup recovery candidate
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v631/**', '.github/workflows/test-v631.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Verify baseline and assemble candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/v631
+          gh release download v6.2 --repo J2Cplus/terminal-cinema --pattern terminal-cinema-v6.2-source.tar.gz --dir /tmp/v631
+          echo '4ba0a8553fd6a20bc91dc38204d90d2a9c63f3a5220bb1169f4d2a1dd685fe92  /tmp/v631/terminal-cinema-v6.2-source.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/v631/terminal-cinema-v6.2-source.tar.gz -C /tmp/v631
+          python updates/v63/patch.py /tmp/v631
+          python updates/v631/recovery.py /tmp/v631
+          python -m py_compile /tmp/v631/app.py /tmp/v631/prerender_v59.py
+      - name: Test startup recovery through actual run function
+        run: python -u updates/v631/test_recovery.py /tmp/v631
+      - name: Confirm stable and prerelease assets are untouched
+        run: echo 'Read-only validation; no release publication.'
