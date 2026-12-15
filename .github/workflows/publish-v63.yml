@@ -1,0 +1,31 @@
+name: Version 6.3 Reliability Test
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v63/**', '.github/workflows/publish-v63.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: terminal-cinema-v63
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Check tools
+        run: |
+          command -v ffmpeg && command -v mpv && command -v cc && test -f /usr/include/zlib.h || (sudo apt-get update && sudo apt-get install -y ffmpeg mpv build-essential zlib1g-dev)
+      - name: Build and test against measured V6.2 regressions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash updates/v63/build.sh
+      - name: Publish verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v6.3 >/dev/null 2>&1; then exit 0; fi
+          gh release create v6.3 dist-v63/youtube-update.sh dist-v63/terminal-cinema-v6.3-source.tar.gz dist-v63/SHA256SUMS dist-v63/REGRESSION-TESTS.txt dist-v63/stress.json dist-v63/audio-queue.json dist-v63/network-resource.json --target "$GITHUB_SHA" --title "Version 6.3 Reliability Test" --notes-file updates/v63/NOTES.md --prerelease --latest=false
