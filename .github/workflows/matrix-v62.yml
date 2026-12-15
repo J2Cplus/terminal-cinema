@@ -1,0 +1,42 @@
+name: V6.2 performance measurement matrix
+on:
+  push:
+    branches: [main]
+    paths: ['tests/v62/matrix.py', '.github/workflows/matrix-v62.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        cols: [112, 192, 240, 320]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Verify and compile baseline and exact release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/v62-matrix /tmp/v602-matrix
+          gh release download v6.2 --repo J2Cplus/terminal-cinema --pattern terminal-cinema-v6.2-source.tar.gz --dir /tmp/v62-matrix
+          gh release download v6.0.2 --repo J2Cplus/terminal-cinema --pattern terminal-cinema-v6.0.2-source.tar.gz --dir /tmp/v602-matrix
+          echo '4ba0a8553fd6a20bc91dc38204d90d2a9c63f3a5220bb1169f4d2a1dd685fe92  /tmp/v62-matrix/terminal-cinema-v6.2-source.tar.gz' | sha256sum -c -
+          echo '076a7e7f04a466156fb0f104454d4a4a641659414eb0c1bc0b9a055ccc2ddd09  /tmp/v602-matrix/terminal-cinema-v6.0.2-source.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/v62-matrix/terminal-cinema-v6.2-source.tar.gz -C /tmp/v62-matrix
+          tar -xzf /tmp/v602-matrix/terminal-cinema-v6.0.2-source.tar.gz -C /tmp/v602-matrix
+          cc -O3 -std=c11 /tmp/v62-matrix/encoder.c -lz -o /tmp/v62-matrix/prerender-v57
+          cc -O3 -std=c11 /tmp/v602-matrix/encoder.c -lz -o /tmp/v602-matrix/baseline
+      - name: Measure rendering throughput, CPU, cache and frame pacing
+        run: |
+          set -o pipefail
+          python -u tests/v62/matrix.py /tmp/v62-matrix /tmp/v602-matrix/baseline ${{ matrix.cols }} /tmp/matrix.json | tee /tmp/matrix.log
+      - name: Report measurements
+        if: always()
+        run: |
+          if test -f /tmp/matrix.log; then
+            echo '## Measured results' >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/matrix.log >> "$GITHUB_STEP_SUMMARY"
+          fi
