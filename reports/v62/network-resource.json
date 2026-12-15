@@ -1,0 +1,133 @@
+{
+  "release": "v6.2",
+  "source_sha256": "4ba0a8553fd6a20bc91dc38204d90d2a9c63f3a5220bb1169f4d2a1dd685fe92",
+  "workflow_run": 49607103366,
+  "environment": "Local HTTP server on Linux runner; synthetic 30-second HD fixture. RSS excludes parent Python and external OS/terminal memory.",
+  "measurements": {
+    "fixture": {
+      "duration_s": 30,
+      "source_mib": 11.09
+    },
+    "http_fast": {
+      "disconnects": 0,
+      "error": null,
+      "first_ready_s": 1.098,
+      "frames": 721,
+      "http_bytes": 11631034,
+      "induced_stalls": 0,
+      "live_children_after_close": 0,
+      "media_s": 30.068,
+      "peak_child_rss_by_role_mib": {
+        "ffmpeg_decode": 104.98,
+        "ffmpeg_transfer": 57.79,
+        "prerender-v57": 2.56
+      },
+      "peak_media_files": 3,
+      "peak_queue": 0,
+      "peak_simultaneous_child_rss_mib": 164.97,
+      "peak_temporary_disk_mib": 10.62,
+      "requests": 1,
+      "segments": 5,
+      "startup_target_ready_s": 2.082,
+      "timed_out": false,
+      "transport_limit_MB_s": 5,
+      "wall_s": 3.072
+    },
+    "http_slow": {
+      "disconnects": 0,
+      "error": null,
+      "first_ready_s": 3.861,
+      "frames": 721,
+      "http_bytes": 11631034,
+      "induced_stalls": 0,
+      "live_children_after_close": 0,
+      "media_s": 30.068,
+      "peak_child_rss_by_role_mib": {
+        "ffmpeg_decode": 104.9,
+        "ffmpeg_transfer": 57.91,
+        "prerender-v57": 2.56
+      },
+      "peak_media_files": 2,
+      "peak_queue": 0,
+      "peak_simultaneous_child_rss_mib": 165.09,
+      "peak_temporary_disk_mib": 8.12,
+      "requests": 1,
+      "segments": 5,
+      "startup_target_ready_s": 9.891,
+      "timed_out": false,
+      "transport_limit_MB_s": 0.75,
+      "wall_s": 16.04
+    },
+    "http_stall": {
+      "disconnects": 0,
+      "error": null,
+      "first_ready_s": 3.021,
+      "frames": 721,
+      "http_bytes": 11631034,
+      "induced_stalls": 1,
+      "live_children_after_close": 0,
+      "media_s": 30.068,
+      "peak_child_rss_by_role_mib": {
+        "ffmpeg_decode": 105.02,
+        "ffmpeg_transfer": 59.7,
+        "prerender-v57": 2.55
+      },
+      "peak_media_files": 2,
+      "peak_queue": 0,
+      "peak_simultaneous_child_rss_mib": 165.27,
+      "peak_temporary_disk_mib": 8.74,
+      "requests": 1,
+      "segments": 5,
+      "startup_target_ready_s": 6.055,
+      "timed_out": false,
+      "transport_limit_MB_s": 1.5,
+      "wall_s": 9.087
+    },
+    "http_disconnect": {
+      "disconnects": 1,
+      "error": null,
+      "first_ready_s": 2.179,
+      "frames": 286,
+      "http_bytes": 4652414,
+      "induced_stalls": 0,
+      "live_children_after_close": 0,
+      "media_s": 11.954,
+      "peak_child_rss_by_role_mib": {
+        "ffmpeg_decode": 104.83,
+        "ffmpeg_transfer": 57.75,
+        "prerender-v57": 2.57
+      },
+      "peak_media_files": 2,
+      "peak_queue": 0,
+      "peak_simultaneous_child_rss_mib": 164.45,
+      "peak_temporary_disk_mib": 8.74,
+      "requests": 1,
+      "segments": 2,
+      "silent_incomplete_transfer": true,
+      "startup_target_ready_s": null,
+      "timed_out": false,
+      "transport_limit_MB_s": 1.5,
+      "wall_s": 3.635
+    },
+    "low_storage": {
+      "error": "Insufficient frame-cache storage",
+      "first_ready_s": null,
+      "frames": 0,
+      "live_children_after_close": 0,
+      "media_s": 0,
+      "peak_child_rss_by_role_mib": {
+        "ffmpeg_decode": 103.87,
+        "ffmpeg_transfer": 56.85,
+        "prerender-v57": 2.53
+      },
+      "peak_media_files": 5,
+      "peak_queue": 0,
+      "peak_simultaneous_child_rss_mib": 106.34,
+      "peak_temporary_disk_mib": 12.55,
+      "segments": 0,
+      "startup_target_ready_s": null,
+      "timed_out": false,
+      "wall_s": 0.451
+    }
+  }
+}
