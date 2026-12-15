@@ -904,6 +904,8 @@ class Browser:
         if s in (':help',':keys'):self.show_help();return
         if s==':spark':
             self.notice='♥ Connection established. The terminal approves.';self.last_signature=None;return
+        if s==':date':
+            self.romance_gallery();return
         if s==':clear-history':
             clear()
             try:answer=input('Clear watch and search history? [y/N] ').strip().lower()
@@ -928,6 +930,28 @@ class Browser:
             else:
                 self.state['searches']=[s]+[v for v in self.state['searches'] if v!=s][:19];self.persist();self.go('Search','ytsearch60:'+s,s)
         except (ValueError,OSError) as e:self.notice=clip(str(e),150)
+    def romance_gallery(self):
+        # Optional offline Easter egg; no network, persistence or external effects.
+        scenes=(
+            ('A PERFECT MATCH',('   .---.       .---.','   | >_|  ♥    |_ <|','   +---+       +---+'),'Two terminals. One connection.'),
+            ('DATE NIGHT',('       *     .     *','    ♥                 ♥','      ( ^_^) (^_^ )','       /|\\   /|\\'),'Excellent chemistry. No dropped packets.'),
+            ('LOVE AT FIRST BYTE',('      **   **','     **** ****','      *******','       *****','         *'),'Connection established.'),
+        )
+        index=0
+        while True:
+            c,r=size();screen=Screen(c,r)
+            title,art,caption=scenes[index]
+            lines=(title,'',*art,'',caption)
+            top=max(2,(r-len(lines))//2)
+            for i,line in enumerate(lines):
+                screen.put(top+i,max(1,(c-width(line))//2+1),line,ACCENT+BOLD if i==0 else INK)
+            screen.put(max(1,r-1),2,'← → Browse   Q Back',MUTED)
+            screen.draw()
+            with raw_ui():k=event_key(.2)
+            if k in ('q','esc','\r','\n'):break
+            if k=='right':index=(index+1)%len(scenes)
+            elif k=='left':index=(index-1)%len(scenes)
+        self.last_signature=None
     def show_help(self):
         clear()
         print(ACCENT+BOLD+'TERMINAL CINEMA / KEYBOARD GUIDE'+RESET)

@@ -69,3 +69,16 @@ def sponsor_art():
     assert 'heart' in app.AD_ART
 
 check('all 20 sponsor scenes and ASCII artwork fit compact and wide previews',sponsor_art)
+
+
+def hidden_gallery():
+    from types import SimpleNamespace
+    b=app.Browser(SimpleNamespace(no_zoom=True,fallback=False))
+    try:
+        for dims in ((34,14),(80,24),(160,40)):
+            with patch.object(app,'size',return_value=dims),patch.object(app,'event_key',side_effect=['right','right','q']),patch.object(app,'raw_ui',side_effect=lambda:contextlib.nullcontext()),contextlib.redirect_stdout(io.StringIO()) as out:
+                b.search(':date')
+            assert all(x in out.getvalue() for x in ('A PERFECT MATCH','DATE NIGHT','LOVE AT FIRST BYTE'))
+    finally:b.close()
+
+check('hidden offline art gallery navigation',hidden_gallery)
