@@ -1,0 +1,1011 @@
+{
+  "release": "v6.2",
+  "source_sha256": "4ba0a8553fd6a20bc91dc38204d90d2a9c63f3a5220bb1169f4d2a1dd685fe92",
+  "environment": "Linux CI; synthetic footage, pseudo-terminal, null audio. These are not Chromebook display measurements.",
+  "suites": {
+    "stress": {
+      "workflow_run": 49605552840,
+      "job": 152760358898,
+      "entries": [
+        {
+          "test": "pixel_stress",
+          "data": {
+            "bridge_records": 84,
+            "color_samples": 2596800,
+            "invalid_caches_rejected": 24,
+            "random_presentations": 569,
+            "skipped_opportunities": 300,
+            "source_frames": 120,
+            "verified_records": 324
+          }
+        },
+        {
+          "test": "pty_backpressure",
+          "data": {
+            "healthy_bytes": 300000,
+            "recovered": true,
+            "timeout_seconds": 0.12
+          }
+        },
+        {
+          "test": "playback_healthy",
+          "data": {
+            "bytes_drained": 9131300,
+            "seconds": 3.01,
+            "stats": "source=1080p | cached=72 | viewport=112x62 | samples=112x62 | rgb-step=4 | target=24 | offered=23.6 | written=24.0 | writer=2% | full=1 | delta=71 | bridge=0 | incomplete=0 | bytes=9131291"
+          }
+        },
+        {
+          "test": "playback_stalled",
+          "data": {
+            "bytes_drained": 7751791,
+            "seconds": 3.01,
+            "stats": "source=1080p | cached=72 | viewport=112x62 | samples=112x62 | rgb-step=4 | target=24 | offered=20.3 | written=20.3 | writer=19% | full=3 | delta=58 | bridge=0 | incomplete=1 | bytes=7736422"
+          }
+        },
+        {
+          "test": "hd_soak_144",
+          "data": {
+            "first_ready_seconds": 0.62,
+            "frames": 1585,
+            "media_seconds": 66.12,
+            "observed_cache_mib": 3.55,
+            "peak_ready": 0,
+            "segments": 11,
+            "wall_seconds": 5.64
+          }
+        },
+        {
+          "test": "hd_soak_240",
+          "data": {
+            "first_ready_seconds": 0.77,
+            "frames": 1981,
+            "media_seconds": 66.12,
+            "observed_cache_mib": 7.14,
+            "peak_ready": 0,
+            "segments": 11,
+            "wall_seconds": 7.36
+          }
+        },
+        {
+          "test": "cancel_cleanup",
+          "data": {
+            "orphan_workers": 0,
+            "repeated_interruptions": 4
+          }
+        }
+      ]
+    },
+    "audio": {
+      "workflow_run": 49606649793,
+      "job": 152764310215,
+      "entries": [
+        {
+          "test": "queue_saturation",
+          "data": {
+            "child_peak_rss_kib": 922424,
+            "elapsed_s": 8.18,
+            "frames": 1585,
+            "media_s": 66.12,
+            "peak_cache_files": 5,
+            "peak_disk_mib": 125.99,
+            "peak_media_files": 11,
+            "peak_queue": 3,
+            "queue_limit": 3,
+            "segments": 11,
+            "time_to_full_s": 2.131
+          }
+        },
+        {
+          "test": "real_mpv_ipc",
+          "data": {
+            "distinct_sockets": true,
+            "driver": "null (Linux software output, not Android OpenSL ES)",
+            "first_audio_start_s": 0.101,
+            "first_play_wall_s": 6.462,
+            "media_s": 6.037,
+            "pause_resume": true,
+            "preloaded_handoff": true,
+            "quit_cleanup": true,
+            "stats": [
+              "source=1080p | cached=145 | viewport=190x106 | samples=190x106 | rgb-step=4 | target=24 | offered=22.4 | written=22.6 | writer=1% | full=1 | delta=136 | bridge=0 | incomplete=0 | bytes=6008519",
+              "source=1080p | cached=144 | viewport=190x106 | samples=190x106 | rgb-step=4 | target=24 | offered=23.2 | written=24.0 | writer=1% | full=1 | delta=14 | bridge=0 | incomplete=0 | bytes=704616"
+            ],
+            "terminal_bytes": 6713144,
+            "volume_mute": true
+          }
+        },
+        {
+          "test": "cleanup",
+          "data": {
+            "live_children": 0,
+            "live_worker_threads": 0
+          }
+        }
+      ]
+    },
+    "calibration_5": {
+      "workflow_run": 49606918836,
+      "job": 152765279956,
+      "entries": [
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 112,
+            "fps": 30,
+            "w": 112,
+            "h": 62,
+            "prep_fps": 228.22103879228865,
+            "stable": true,
+            "writes": 29.998597608416958,
+            "load": 0.007653290791014414,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 969684
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 144,
+            "fps": 30,
+            "w": 144,
+            "h": 80,
+            "prep_fps": 205.14300347819892,
+            "stable": true,
+            "writes": 29.998545049137512,
+            "load": 0.014015999499727014,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 1462870
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 192,
+            "fps": 30,
+            "w": 192,
+            "h": 108,
+            "prep_fps": 152.3423832966944,
+            "stable": true,
+            "writes": 29.99858355259495,
+            "load": 0.021722127200342396,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 2337356
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 240,
+            "fps": 30,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 136.14554975822543,
+            "stable": true,
+            "writes": 29.99803626426456,
+            "load": 0.03758340899522888,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 3045449
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 30,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 107.0027005290616,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9830240382123124,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 6995728
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 24,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 107.0027005290616,
+            "stable": false,
+            "writes": 18.90786825069836,
+            "load": 0.30373573086905803,
+            "ratio": 0.7878787878787878,
+            "wall_s": 1.375,
+            "drained_bytes": 4912280
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 20,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 107.0027005290616,
+            "stable": true,
+            "writes": 19.998607739783292,
+            "load": 0.07953816058084649,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 4363648
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 30,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 99.06615968600207,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9802230571614147,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 6991861
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 24,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 99.06615968600207,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9839987259860671,
+            "ratio": 0,
+            "wall_s": 1.375,
+            "drained_bytes": 6873552
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 20,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 99.06615968600207,
+            "stable": false,
+            "writes": 15.71325712447427,
+            "load": 0.3493066351019601,
+            "ratio": 0.7857142857142857,
+            "wall_s": 1.4,
+            "drained_bytes": 5442436
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 15,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 99.06615968600207,
+            "stable": true,
+            "writes": 14.998991778486205,
+            "load": 0.22501321620089546,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 5181457
+          }
+        },
+        {
+          "test": "CHOSEN",
+          "data": {
+            "columns": 240,
+            "fps": 30,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 136.14554975822543,
+            "stable": true,
+            "writes": 29.99803626426456,
+            "load": 0.03758340899522888,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 3045449
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "sparse",
+            "target_fps": 30,
+            "columns": 240,
+            "stable_calibration": true,
+            "limit_mbps": 5,
+            "mode": "normal",
+            "wall_s": 1.618,
+            "offered_fps": 29.3,
+            "reported_fps": 29.9,
+            "incomplete": 0,
+            "successful_nonempty_writes": 45,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 0,
+            "drained_bytes": 624735,
+            "full": 1,
+            "delta": 44,
+            "bridge": 0,
+            "p95_write_ms": 0.034,
+            "p95_gap_ms": 36.621,
+            "max_gap_ms": 36.647
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "scroll",
+            "target_fps": 30,
+            "columns": 240,
+            "stable_calibration": true,
+            "limit_mbps": 5,
+            "mode": "normal",
+            "wall_s": 1.651,
+            "offered_fps": 8.5,
+            "reported_fps": 9.1,
+            "incomplete": 0,
+            "successful_nonempty_writes": 14,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 92,
+            "drained_bytes": 8219096,
+            "full": 13,
+            "delta": 1,
+            "bridge": 0,
+            "p95_write_ms": 114.155,
+            "p95_gap_ms": 119.558,
+            "max_gap_ms": 119.558
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "noise",
+            "target_fps": 30,
+            "columns": 240,
+            "stable_calibration": true,
+            "limit_mbps": 5,
+            "mode": "normal",
+            "wall_s": 1.652,
+            "offered_fps": 8.5,
+            "reported_fps": 9.1,
+            "incomplete": 0,
+            "successful_nonempty_writes": 14,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 92,
+            "drained_bytes": 8216008,
+            "full": 13,
+            "delta": 1,
+            "bridge": 0,
+            "p95_write_ms": 114.143,
+            "p95_gap_ms": 119.893,
+            "max_gap_ms": 119.893
+          }
+        }
+      ]
+    },
+    "calibration_2": {
+      "workflow_run": 49606918836,
+      "job": 152765280488,
+      "entries": [
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 112,
+            "fps": 30,
+            "w": 112,
+            "h": 62,
+            "prep_fps": 232.5077461201099,
+            "stable": true,
+            "writes": 29.998472134958124,
+            "load": 0.013747471250191101,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 969684
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 144,
+            "fps": 30,
+            "w": 144,
+            "h": 80,
+            "prep_fps": 200.80433131114023,
+            "stable": true,
+            "writes": 29.998491075899672,
+            "load": 0.031069585057056696,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 1462870
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 192,
+            "fps": 30,
+            "w": 192,
+            "h": 108,
+            "prep_fps": 160.81389720619268,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9907736987578154,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2798388
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 192,
+            "fps": 24,
+            "w": 192,
+            "h": 108,
+            "prep_fps": 160.81389720619268,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9923991202871274,
+            "ratio": 0,
+            "wall_s": 1.375,
+            "drained_bytes": 2748974
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 192,
+            "fps": 20,
+            "w": 192,
+            "h": 108,
+            "prep_fps": 160.81389720619268,
+            "stable": true,
+            "writes": 19.998616781385955,
+            "load": 0.19107031305651231,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 2304283
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 240,
+            "fps": 30,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 137.17221177223723,
+            "stable": false,
+            "writes": 0,
+            "load": 0.988355056753098,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2798415
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 240,
+            "fps": 24,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 137.17221177223723,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9905670699222459,
+            "ratio": 0,
+            "wall_s": 1.375,
+            "drained_bytes": 2748030
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 240,
+            "fps": 20,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 137.17221177223723,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9919438814668404,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2799042
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 240,
+            "fps": 15,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 137.17221177223723,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9938262695705541,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2798275
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 240,
+            "fps": 12,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 137.17221177223723,
+            "stable": true,
+            "writes": 11.999097379898869,
+            "load": 0.41841916658660344,
+            "ratio": 1,
+            "wall_s": 1.333,
+            "drained_bytes": 2342260
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 30,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 110.59780883252388,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9835360173526452,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2797815
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 24,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 110.59780883252388,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9867310411328009,
+            "ratio": 0,
+            "wall_s": 1.375,
+            "drained_bytes": 2747996
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 20,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 110.59780883252388,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9884857813062569,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2798067
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 15,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 110.59780883252388,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9914613830649294,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2797215
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 12,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 110.59780883252388,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9930846790374244,
+            "ratio": 0,
+            "wall_s": 1.333,
+            "drained_bytes": 2664478
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 30,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 100.55205953601504,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9806679931503026,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2800007
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 24,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 100.55205953601504,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9845380999535198,
+            "ratio": 0,
+            "wall_s": 1.375,
+            "drained_bytes": 2746768
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 20,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 100.55205953601504,
+            "stable": false,
+            "writes": 0,
+            "load": 0.986995755073908,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2796940
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 15,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 100.55205953601504,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9901627014144996,
+            "ratio": 0,
+            "wall_s": 1.4,
+            "drained_bytes": 2796629
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 12,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 100.55205953601504,
+            "stable": false,
+            "writes": 0,
+            "load": 0.9920271501143011,
+            "ratio": 0,
+            "wall_s": 1.333,
+            "drained_bytes": 2664390
+          }
+        },
+        {
+          "test": "CHOSEN",
+          "data": {
+            "columns": 144,
+            "fps": 30,
+            "w": 144,
+            "h": 80,
+            "prep_fps": 200.80433131114023,
+            "stable": true,
+            "writes": 29.998491075899672,
+            "load": 0.031069585057056696,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 1462870
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "sparse",
+            "target_fps": 30,
+            "columns": 144,
+            "stable_calibration": true,
+            "limit_mbps": 2,
+            "mode": "normal",
+            "wall_s": 1.599,
+            "offered_fps": 29.3,
+            "reported_fps": 29.9,
+            "incomplete": 0,
+            "successful_nonempty_writes": 45,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 0,
+            "drained_bytes": 250143,
+            "full": 1,
+            "delta": 44,
+            "bridge": 0,
+            "p95_write_ms": 0.026,
+            "p95_gap_ms": 36.595,
+            "max_gap_ms": 36.605
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "scroll",
+            "target_fps": 30,
+            "columns": 144,
+            "stable_calibration": true,
+            "limit_mbps": 2,
+            "mode": "normal",
+            "wall_s": 1.68,
+            "offered_fps": 9.5,
+            "reported_fps": 10.1,
+            "incomplete": 0,
+            "successful_nonempty_writes": 16,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 92,
+            "drained_bytes": 3359483,
+            "full": 15,
+            "delta": 1,
+            "bridge": 0,
+            "p95_write_ms": 99.693,
+            "p95_gap_ms": 106.25,
+            "max_gap_ms": 106.25
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "noise",
+            "target_fps": 30,
+            "columns": 144,
+            "stable_calibration": true,
+            "limit_mbps": 2,
+            "mode": "normal",
+            "wall_s": 1.681,
+            "offered_fps": 9.5,
+            "reported_fps": 10.1,
+            "incomplete": 0,
+            "successful_nonempty_writes": 16,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 92,
+            "drained_bytes": 3360563,
+            "full": 15,
+            "delta": 1,
+            "bridge": 0,
+            "p95_write_ms": 99.508,
+            "p95_gap_ms": 106.169,
+            "max_gap_ms": 106.169
+          }
+        }
+      ]
+    },
+    "calibration_10": {
+      "workflow_run": 49606918836,
+      "job": 152765280656,
+      "entries": [
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 112,
+            "fps": 30,
+            "w": 112,
+            "h": 62,
+            "prep_fps": 254.6570004851671,
+            "stable": true,
+            "writes": 29.998207050019023,
+            "load": 0.014231503689127971,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 969684
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 144,
+            "fps": 30,
+            "w": 144,
+            "h": 80,
+            "prep_fps": 213.05862271480638,
+            "stable": true,
+            "writes": 29.998012374554065,
+            "load": 0.016594366909448776,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 1462870
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 192,
+            "fps": 30,
+            "w": 192,
+            "h": 108,
+            "prep_fps": 168.2972101804284,
+            "stable": true,
+            "writes": 29.9968348839673,
+            "load": 0.02389965608497542,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 2337356
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 240,
+            "fps": 30,
+            "w": 240,
+            "h": 134,
+            "prep_fps": 142.1129904181809,
+            "stable": true,
+            "writes": 29.998296696713492,
+            "load": 0.027169433748191415,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 3045449
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 288,
+            "fps": 30,
+            "w": 288,
+            "h": 162,
+            "prep_fps": 115.15789322045185,
+            "stable": true,
+            "writes": 29.997985099622362,
+            "load": 0.030930941720671627,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 4464454
+          }
+        },
+        {
+          "test": "CALIBRATION",
+          "data": {
+            "columns": 320,
+            "fps": 30,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 105.89089504399558,
+            "stable": true,
+            "writes": 29.99813227343036,
+            "load": 0.040736942231128725,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 5186600
+          }
+        },
+        {
+          "test": "CHOSEN",
+          "data": {
+            "columns": 320,
+            "fps": 30,
+            "w": 320,
+            "h": 180,
+            "prep_fps": 105.89089504399558,
+            "stable": true,
+            "writes": 29.99813227343036,
+            "load": 0.040736942231128725,
+            "ratio": 1,
+            "wall_s": 1.4,
+            "drained_bytes": 5186600
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "sparse",
+            "target_fps": 30,
+            "columns": 320,
+            "stable_calibration": true,
+            "limit_mbps": 10,
+            "mode": "normal",
+            "wall_s": 1.61,
+            "offered_fps": 29.2,
+            "reported_fps": 29.9,
+            "incomplete": 0,
+            "successful_nonempty_writes": 45,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 0,
+            "drained_bytes": 1091168,
+            "full": 1,
+            "delta": 44,
+            "bridge": 0,
+            "p95_write_ms": 0.039,
+            "p95_gap_ms": 36.774,
+            "max_gap_ms": 36.859
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "scroll",
+            "target_fps": 30,
+            "columns": 320,
+            "stable_calibration": true,
+            "limit_mbps": 10,
+            "mode": "normal",
+            "wall_s": 1.697,
+            "offered_fps": 9.4,
+            "reported_fps": 10.1,
+            "incomplete": 0,
+            "successful_nonempty_writes": 16,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 92,
+            "drained_bytes": 16856180,
+            "full": 15,
+            "delta": 1,
+            "bridge": 0,
+            "p95_write_ms": 101.693,
+            "p95_gap_ms": 108.217,
+            "max_gap_ms": 108.217
+          }
+        },
+        {
+          "test": "PROFILE_VALIDATION",
+          "data": {
+            "scene": "noise",
+            "target_fps": 30,
+            "columns": 320,
+            "stable_calibration": true,
+            "limit_mbps": 10,
+            "mode": "normal",
+            "wall_s": 1.693,
+            "offered_fps": 9.4,
+            "reported_fps": 10.1,
+            "incomplete": 0,
+            "successful_nonempty_writes": 16,
+            "failed_nonempty_writes": 0,
+            "writer_pct": 92,
+            "drained_bytes": 16813564,
+            "full": 15,
+            "delta": 1,
+            "bridge": 0,
+            "p95_write_ms": 100.176,
+            "p95_gap_ms": 109.823,
+            "max_gap_ms": 109.823
+          }
+        }
+      ]
+    }
+  }
+}
