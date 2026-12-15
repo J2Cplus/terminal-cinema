@@ -8,7 +8,7 @@ This report records synthetic tests on Linux CI using the released C encoder and
 
 - [72 performance trials and 8 control tests](performance-matrix.json) — [workflow](https://github.com/J2Cplus/terminal-cinema/actions/runs/49606472952).
 - [Stress, audio and calibration data](regression-audio-calibration.json) — [stress workflow](https://github.com/J2Cplus/terminal-cinema/actions/runs/49605552840), [audio workflow](https://github.com/J2Cplus/terminal-cinema/actions/runs/49606649793), [calibration workflow](https://github.com/J2Cplus/terminal-cinema/actions/runs/49606918836).
-- [Transport and resource experiment](https://github.com/J2Cplus/terminal-cinema/actions/runs/49607103366) — separate run.
+- [Transport and resource data](network-resource.json) — [experiment](https://github.com/J2Cplus/terminal-cinema/actions/runs/49607103366) — separate run.
 
 ## Confirmed observations
 
@@ -19,6 +19,8 @@ This report records synthetic tests on Linux CI using the released C encoder and
 5. The HD pipeline processed 132.24 seconds across 2 soak trials; 3,566 frames. The ready queue stayed at its capacity of 3 under intentional saturation, yet the media-file throttle briefly allowed 11 files. The saturated run observed approximately 126 MiB of temporary files; this is workload-specific. Four cancellation tests and real mpv IPC handoffs left no live children or workers.
 6. Actual mpv IPC using the Linux null audio driver passed pause/resume, mute/volume, simultaneous socket, preloaded handoff and quit tests. First audio startup was about 101 ms. Android OpenSL ES behavior is not measured.
 
+7. Controlled HTTP transport completed 30.068 seconds of media at 5, 0.75 and 1.5 MB/s (the last with an induced 0.8-second stall). Initial buffered startup targets took 2.082, 9.891 and 6.055 seconds respectively. Observed simultaneous native child RSS peaked at 165.27 MiB; this excludes Python and the emulator. A forced disconnect delivered only 11.954 of 30 seconds but the pipeline set no error: premature EOF can masquerade as a successful transfer. Simulated low storage produced an explicit cache-space error and cleaned up all children.
+
 ## Prioritized engineering changes
 
 | Priority | Change | Required evidence before release |
@@ -27,6 +29,7 @@ This report records synthetic tests on Linux CI using the released C encoder and
 | P0 | Prevent repeated full-redraw starvation | At constrained bandwidth, bound recovery time and demonstrate actual completed frames; never treat partial writes as commits |
 | P0 | Multi-scene calibration and throughput-aware selection | Validate selected settings on unseen low-, medium- and high-motion clips, not just the calibration fixture |
 | P1 | Preserve native pixel accuracy while reducing output bytes | Compare baseline/new frame images using independent ANSI cell interpreter; measure byte savings by scene |
+| P0 | Detect premature end of known-duration transfers and retry or surface an explicit failure | Controlled HTTP truncation is never silently accepted as a full video |
 | P1 | Tighten rolling-cache and downloader budgets | Producer cannot grow past documented queue/storage limits under fast download and slow consumer |
 | P1 | Improve runtime adaptation with hysteresis and bandwidth headroom | Long, changing-complexity runs; measure pacing, incomplete writes, recovery, cache use and stability |
 | P2 | Measure end-to-end performance on an actual supported Android/ChromeOS terminal | Physical presentation and audio tests; separate source resolution, sampling density, writes and display refresh |
