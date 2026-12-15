@@ -1,6 +1,6 @@
 # Terminal Cinema
 
-**Version 6 Beta Public Release** · A full-color terminal video player for Termux.
+**Version 6.3 Public Release** · A full-color terminal video player for Termux.
 
 [Releases](https://github.com/J2Cplus/terminal-cinema/releases) · [Report a bug](https://github.com/J2Cplus/terminal-cinema/issues/new) · [Build status](https://github.com/J2Cplus/terminal-cinema/actions)
 
@@ -29,15 +29,19 @@ Install Termux from a trusted distribution supported by your device. Open Termux
 pkg install curl
 ```
 
-Download the Version 6 installer from the [releases page](https://github.com/J2Cplus/terminal-cinema/releases/tag/v6.0), or use:
+Download the current stable Version 6.3 installer and verify its published SHA-256 before executing. The [stable release page](https://github.com/J2Cplus/terminal-cinema/releases/tag/v6.3) also contains the tested source and regression evidence.
 
 ```bash
-curl -fL https://github.com/J2Cplus/terminal-cinema/releases/download/v6.0/youtube-update.sh -o terminal-cinema-v6.sh
-bash terminal-cinema-v6.sh
-YouTube
+curl -fL https://github.com/J2Cplus/terminal-cinema/releases/download/v6.3/youtube-update.sh -o terminal-cinema-v63.sh && \
+  printf '%s  %s\n' '6f8d29f9ab761f003da5385b293fbdde5873b1caa8a5c3c7f3cd148cc34b03ef' terminal-cinema-v63.sh | sha256sum -c - && \
+  bash terminal-cinema-v63.sh && YouTube
 ```
 
 The standalone installer includes the app, native encoder source and updater. It installs missing Termux dependencies and compiles the frame encoder for your device. It preserves existing local library and calibration files when upgrading. A working Termux package repository, available storage and permission to install packages are required. A successful first launch runs the local benchmark once; subsequent launches reuse its results.
+
+### Prerelease policy
+
+V6.4 failed its independent audit release gate and has not been cleared for publication. Audit-integration candidates remain separate from stable updates until the real-audio and device-validation gates are satisfied. Do not install a development archive as if it were a stable release.
 
 ### Existing installations
 
@@ -48,7 +52,7 @@ YouTube --update
 YouTube
 ```
 
-The Version 6 release is a complete installer, so there is no need to apply the older incremental patches individually.
+The Version 6.3 release is a complete installer, so there is no need to apply the older incremental patches individually.
 
 ### Optional automatic updates
 
