@@ -1,0 +1,32 @@
+name: Promote verified Version 6.3 public release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/promote-v63.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: promote-v63
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify validated release identity and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/J2Cplus/terminal-cinema/releases/tags/v6.3 > release.json
+          jq -e '.id == 483666669 and .tag_name == "v6.3" and .draft == false and .target_commitish == "2968bfe4018eb74bf476ee39cadf0eda7b3fa1c5"' release.json
+          jq -e 'any(.assets[]; .name == "youtube-update.sh" and .digest == "sha256:6f8d29f9ab761f003da5385b293fbdde5873b1caa8a5c3c7f3cd148cc34b03ef") and any(.assets[]; .name == "terminal-cinema-v6.3-source.tar.gz" and .digest == "sha256:da2663a24da46046b073d3918315a327eb41a6f08f2a8cf82c80a64fad317ae4")' release.json
+          gh api repos/J2Cplus/terminal-cinema/actions/runs/49609588837 --jq '.conclusion' | grep -Fx success
+      - name: Promote without changing binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -r '.body' release.json | sed -e 's/^# Version 6.3 Reliability Test/# Version 6.3 Public Release/' -e 's/A data-driven prerelease based on the archived V6.2 audit. Stable releases remain unchanged./A data-driven public release based on the archived V6.2 audit. The full automated regression suite passed./' -e 's/Install manually from the test release./Install from this release or use YouTube --update on an existing configured installation./' > notes.md
+          gh release edit v6.3 --repo J2Cplus/terminal-cinema --title "Version 6.3 Public Release" --prerelease=false --latest --notes-file notes.md
+          gh api repos/J2Cplus/terminal-cinema/releases/latest | jq -e '.tag_name == "v6.3" and .prerelease == false and .draft == false and any(.assets[]; .name == "youtube-update.sh" and .digest == "sha256:6f8d29f9ab761f003da5385b293fbdde5873b1caa8a5c3c7f3cd148cc34b03ef")'
