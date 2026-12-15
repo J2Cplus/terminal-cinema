@@ -1,0 +1,32 @@
+name: Publish Version 6.4 Prerelease Test
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v64/**', '.github/workflows/publish-v64.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-v64
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Check native and audio tools
+        run: |
+          command -v ffmpeg && command -v mpv && command -v cc && test -f /usr/include/zlib.h || (sudo apt-get update && sudo apt-get install -y ffmpeg mpv build-essential zlib1g-dev)
+      - name: Build and verify V6.4 release gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash updates/v64/build.sh
+      - name: Publish prerelease with exact test evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v6.4 >/dev/null 2>&1; then echo 'Existing release retained'; exit 0; fi
+          gh release create v6.4 dist-v64/* --target "$GITHUB_SHA" --title "Version 6.4 Prerelease Test" --notes-file updates/v64/NOTES.md --prerelease --latest=false
+          gh api repos/J2Cplus/terminal-cinema/releases/latest --jq '.tag_name' | grep -Fx v6.3
