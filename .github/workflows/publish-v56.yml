@@ -1,0 +1,35 @@
+name: Test and publish Terminal Cinema V5.6
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v5.6.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check FFmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Test installer and local prerender pipeline
+        run: |
+          set -euo pipefail
+          bash -n updates/v5.6.sh
+          bash updates/v5.6.sh --self-test
+          export HOME="$(mktemp -d)"
+          mkdir -p "$HOME/.local/share/youtube-v4"
+          printf '%s\n' "VERSION='5.5'" "def cinema_play(*args, **kwargs): pass" "def main(): pass" "if __name__=='__main__': main()" "# YouTube V5.5 Terminal Cinema" > "$HOME/.local/share/youtube-v4/app.py"
+          bash updates/v5.6.sh
+          python -m py_compile "$HOME/.local/share/youtube-v4/app.py" "$HOME/.local/share/youtube-v4/prerender_v56.py"
+          bash updates/v5.6.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp updates/v5.6.sh youtube-update.sh
+          if ! gh release view v5.6 >/dev/null 2>&1; then
+            gh release create v5.6 youtube-update.sh --target "$GITHUB_SHA" --title "Terminal Cinema V5.6 - Rolling prerender" --notes "Local pre-rendered terminal frames, rolling segments, audio-clock playback and bounded frame cache. Requires V5.5."
+          fi
