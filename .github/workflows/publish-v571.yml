@@ -1,0 +1,28 @@
+name: Test and publish Terminal Cinema V5.7.1
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v5.7.1.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test 1080p frame pipeline and single-profile settings
+        run: |
+          set -euo pipefail
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          bash -n updates/v5.7.1.sh
+          bash updates/v5.7.1.sh --self-test
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp updates/v5.7.1.sh youtube-update.sh
+          if ! gh release view v5.7.1 >/dev/null 2>&1; then
+            gh release create v5.7.1 youtube-update.sh --target "$GITHUB_SHA" --title "Terminal Cinema V5.7.1 - Adaptive HD" --notes "Single 1080p adaptive profile, sharper pre-rendered frames and performance learning. Requires V5.6 or V5.7."
+          fi
