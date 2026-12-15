@@ -499,27 +499,28 @@ def cache_size(folder):
 # (department, headline, body, punchline, graphic, palette)
 SPONSOR_SCENES = (
     ('CONTAINMENT DIVISION','PIXELS. SECURED.','Every frame is individually checked for anomalous behavior.','Zero escapes since the last reset.','vault','red'),
-    ('RESEARCH ANNOUNCEMENT','THE 1800P INCIDENT','Researchers discovered that a larger number makes a very convincing quality label.','Actual detail remains limited by the terminal.','scope','amber'),
+    ('RESEARCH ANNOUNCEMENT','SIZE IS NOT EVERYTHING','The laboratory recommends focusing on technique rather than impressive numbers.','It is how you render it that counts.','scope','amber'),
     ('ANOMALOUS MEDIA','LEXI PRESENTS: CINEMA','For viewers who think normal video is just not sufficiently complicated.','Now featuring more pixels than paperwork.','screen','blue'),
     ('SITE-49 CAFETERIA','THE FORBIDDEN TOASTER','It produces toast from tomorrow. Breakfast orders are temporarily delayed by causality.','Please do not request yesterday’s toast.','toast','amber'),
-    ('INTERNAL SECURITY','THE LOADING BAR IS FINE','The bar has requested a promotion to senior progress indicator.','Its application is 83% complete. Fictionally.','meter','green'),
+    ('INTERNAL SECURITY','A LITTLE PERFORMANCE ANXIETY','Our progress bar is nervous because everyone keeps staring at it.','Please allow adequate warm-up time.','meter','green'),
     ('CONTAINMENT LOG','SCP-NULL: THE MISSING FRAME','One frame was last seen traveling between two terminal rows.','If located, return it to the nearest renderer.','scope','blue'),
     ('HUMAN RESOURCES','NOW HIRING: PIXEL INSPECTORS','Benefits include unlimited imaginary coffee and a remarkably small office.','Applicants must be at least one character tall.','badge','violet'),
     ('QUALITY ASSURANCE','CERTIFIED NOT DEEP-FRIED','Our fictitious quality department has declared war on fluorescent oranges.','Color accuracy is a feature, not a seasoning.','screen','green'),
     ('TEMPORAL RESEARCH','A MESSAGE FROM THE FUTURE','Your future self reports that the video eventually finished loading.','Unfortunately, the report was dated last Tuesday.','clock','blue'),
-    ('SITE-49 ENGINEERING','THE BUFFER BUNKER','A secure vault for temporary video files. A little more room never hurt.','Please return your complimentary bytes.','vault','green'),
+    ('SITE-49 ENGINEERING','THE BUFFER BUNKER','More room. Fewer awkward interruptions.','Please insert your media.','vault','green'),
     ('FIELD REPORT','THE INVISIBLE REMOTE','It only changes channels when nobody is looking at it.','We recommend using the arrow keys instead.','remote','violet'),
-    ('OFFICE OF PUBLIC AFFAIRS','ABSOLUTELY NORMAL CHAIR','A chair that follows you to meetings. No appointment necessary.','The chair has declined to comment.','chair','amber'),
+    ('OFFICE OF PUBLIC AFFAIRS','A PERFECT MATCH','Two terminals finally agreed on a connection.','Their compatibility was off the charts.','heart','violet'),
     ('ANOMALOUS ADVERTISING','PREMIUM NOTHING','A subscription to nothing, delivered directly to your imagination.','Price: zero imaginary credits. Cancel whenever.','badge','violet'),
     ('SITE-49 WEATHER','PARTLY CLOUDY WITH BYTES','A localized shower of data is expected over the preparation chamber.','Umbrellas are not compatible with USB.','cloud','blue'),
     ('IT DEPARTMENT','HAVE YOU TRIED RECONTAINING IT?','The help desk has successfully turned the anomaly off and back on.','The anomaly is now requesting admin privileges. Request denied.','remote','green'),
-    ('THE PIXEL UNION','EVERY FRAME DESERVES A BREAK','Our imaginary employees believe good things take a little longer.','They are currently sorting the second half.','meter','amber'),
+    ('THE PIXEL UNION','BUILT TO LAST','Our imaginary employees recommend taking your time.','Finished already? That was quick.','meter','amber'),
     ('ARCHIVE DIVISION','THE FILE THAT FILES ITSELF','A document that organizes every document except itself.','The filing cabinet is under observation.','vault','violet'),
     ('ANOMALOUS SPORTS','THE INFINITE HOCKEY PUCK','It has been sliding since the beginning of recorded history.','The scoreboard has run out of digits.','scope','blue'),
-    ('LEXI MEDIA NETWORK','BUILT DIFFERENT. IN A TERMINAL.','No fancy graphics window. Just a suspicious quantity of colored characters.','Smooth delivery. No awkward pauses.','screen','red'),
+    ('LEXI MEDIA NETWORK','GOING FULLSCREEN?','How adventurous. We recommend an excellent connection.','Smooth delivery. No awkward pauses.','screen','red'),
     ('END OF TRANSMISSION','THANK YOU FOR YOUR PATIENCE','Your entertainment is being transported through an imaginary secure corridor.','Secure. Contain. Entertain.','badge','green'),
 )
 AD_ART={
+ 'heart':('  **   **  ',' **** **** ','  *******  ','   *****   ','     *     '),
  'vault': ('+-----------+','|  [ O ]    |','|   /|\\     |','+-----------+'),
  'scope': ('   .-----.' ,'  /  +  \\','  \\  |  /','   \'-----\''),
  'screen':('+-------------+','|  > PLAY     |','|             |','+------_------+'),
@@ -901,6 +902,8 @@ class Browser:
         if not s:return
         if re.match(r'^(?:www\.)?(?:youtube\.com|youtu\.be)/',s,re.I):s='https://'+s
         if s in (':help',':keys'):self.show_help();return
+        if s==':spark':
+            self.notice='♥ Connection established. The terminal approves.';self.last_signature=None;return
         if s==':clear-history':
             clear()
             try:answer=input('Clear watch and search history? [y/N] ').strip().lower()

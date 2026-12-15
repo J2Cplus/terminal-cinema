@@ -57,3 +57,15 @@ def rollback():
 check('responsive browser across six terminal geometries',ui)
 check('CLI return and cancellation codes',exits)
 check('player-only rollback preserves updater, trust policy and automatic hold',rollback)
+
+
+def sponsor_art():
+    assert len(app.SPONSOR_SCENES)==20
+    for i,scene in enumerate(app.SPONSOR_SCENES):
+        assert scene[4] in app.AD_ART
+        for c,r in ((20,5),(34,14),(80,24),(120,40)):
+            lines=app.ad_lines(i,c,r,'Fixture','Preparing',1,1,None,0,preview=True)
+            assert len(lines)<=r-1 and all(app.width(line)<=c-2 for line,_ in lines)
+    assert 'heart' in app.AD_ART
+
+check('all 20 sponsor scenes and ASCII artwork fit compact and wide previews',sponsor_art)
