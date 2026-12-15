@@ -1,0 +1,35 @@
+name: Version 6.0.1 Test Release
+on:
+  push:
+    branches: [main]
+    paths: ['release/v601/**', '.github/workflows/publish-v601.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: terminal-cinema-v601
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg clang zlib1g-dev
+      - name: Build and regression-test exact release payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash release/v601/build.sh
+      - name: Publish test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v6.0.1 >/dev/null 2>&1; then
+            echo '6.0.1 already exists; release assets left unchanged.'
+            exit 0
+          fi
+          gh release create v6.0.1 dist-v601/youtube-update.sh dist-v601/terminal-cinema-v6.0.1-source.tar.gz dist-v601/SHA256SUMS --target "$GITHUB_SHA" --title "Version 6.0.1 Test Release" --notes-file release/v601/NOTES.md --prerelease --latest=false
