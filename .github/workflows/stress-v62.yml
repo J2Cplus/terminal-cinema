@@ -1,0 +1,39 @@
+name: V6.2 heavy regression and soak tests
+on:
+  push:
+    branches: [main]
+    paths: ['tests/v62/**', '.github/workflows/stress-v62.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Check native tools
+        run: |
+          command -v ffmpeg && command -v cc && test -f /usr/include/zlib.h || (sudo apt-get update && sudo apt-get install -y ffmpeg build-essential zlib1g-dev)
+      - name: Download and verify exact published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/v62-exact
+          gh release download v6.2 --repo J2Cplus/terminal-cinema --pattern terminal-cinema-v6.2-source.tar.gz --dir /tmp/v62-exact
+          echo '4ba0a8553fd6a20bc91dc38204d90d2a9c63f3a5220bb1169f4d2a1dd685fe92  /tmp/v62-exact/terminal-cinema-v6.2-source.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/v62-exact/terminal-cinema-v6.2-source.tar.gz -C /tmp/v62-exact
+          cc -O3 -std=c11 /tmp/v62-exact/encoder.c -lz -o /tmp/v62-exact/prerender-v57
+      - name: Heavy regression and HD soak tests
+        run: |
+          set -o pipefail
+          python -u tests/v62/stress.py /tmp/v62-exact /tmp/v62-stress.json | tee /tmp/v62-stress.log
+      - name: Publish test summary
+        if: always()
+        run: |
+          if test -f /tmp/v62-stress.log; then
+            echo '## Exact V6.2 stress results' >> "$GITHUB_STEP_SUMMARY"
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/v62-stress.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
