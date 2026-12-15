@@ -1,0 +1,33 @@
+name: V6.4 clock and quality investigation
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v64/**', '.github/workflows/test-v64-clock.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Verify and assemble exact V6.3 baseline and candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/v63-original /tmp/v64-clock
+          gh release download v6.3 --repo J2Cplus/terminal-cinema --pattern terminal-cinema-v6.3-source.tar.gz --dir /tmp/v63-original
+          echo 'da2663a24da46046b073d3918315a327eb41a6f08f2a8cf82c80a64fad317ae4  /tmp/v63-original/terminal-cinema-v6.3-source.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/v63-original/terminal-cinema-v6.3-source.tar.gz -C /tmp/v63-original
+          cp -a /tmp/v63-original/. /tmp/v64-clock/
+          python updates/v64/clock.py /tmp/v64-clock
+      - name: Reproduce reported low offered FPS and quality regression
+        run: python -u updates/v64/test_clock.py /tmp/v63-original /tmp/v64-clock
+      - name: Install native and audio tools
+        run: |
+          command -v ffmpeg && command -v mpv && command -v cc && test -f /usr/include/zlib.h || (sudo apt-get update && sudo apt-get install -y ffmpeg mpv build-essential zlib1g-dev)
+      - name: Validate actual Linux mpv audio IPC and saturated buffering
+        run: |
+          cc -O3 -std=c11 /tmp/v64-clock/encoder.c -lz -o /tmp/v64-clock/prerender-v57
+          python -u tests/v62/audio_queue.py /tmp/v64-clock /tmp/v64-audio.json
