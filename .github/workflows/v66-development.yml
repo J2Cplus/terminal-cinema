@@ -1,7 +1,8 @@
 name: V6.6 development checks
 on:
   push:
-    branches: [v6.6-dev]
+    branches: [main, v6.6-dev]
+    paths: ['updates/v66/**', '.github/workflows/v66-development.yml']
   workflow_dispatch:
 permissions:
   contents: read

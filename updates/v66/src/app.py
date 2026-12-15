@@ -450,7 +450,7 @@ CINEMA_FMT=('bv*[height>=720][height<=1800][fps<=30]+ba/'
             'b[height>=720][height<=1800][fps<=30]/'
             'bv*[height>=720][height<=1800]+ba/b[height>=720][height<=1800]')
 BUFFER_LOG=APP/'buffered.log'
-AD_DEFAULT={'name':'Lexi’s Anomalous Media Division','message':'Premium entertainment. Questionable containment. Absolutely no escaped pixels.*','contact':'Fictional local sponsorship.'}
+AD_DEFAULT={'name':'Terminal Cinema','message':'Discover free software and useful public resources.','contact':'Unpaid community promotion.'}
 
 def ad_values(state):
     obj=state.get('cinema_ad',{})
@@ -495,102 +495,46 @@ def cache_size(folder):
         except FileNotFoundError:pass  # downloader can rename a partial file concurrently
     return total
 
-# Twenty authored fictional spots. All graphics are original terminal art.
-# (department, headline, body, punchline, graphic, palette)
+# Twenty unpaid, informational community promotions. No sponsor affiliation is implied.
 SPONSOR_SCENES = (
-    ('CONTAINMENT DIVISION','PIXELS. SECURED.','Every frame is individually checked for anomalous behavior.','Zero escapes since the last reset.','vault','red'),
-    ('RESEARCH ANNOUNCEMENT','SIZE IS NOT EVERYTHING','The laboratory recommends focusing on technique rather than impressive numbers.','It is how you render it that counts.','scope','amber'),
-    ('ANOMALOUS MEDIA','LEXI PRESENTS: CINEMA','For viewers who think normal video is just not sufficiently complicated.','Now featuring more pixels than paperwork.','screen','blue'),
-    ('SITE-49 CAFETERIA','THE FORBIDDEN TOASTER','It produces toast from tomorrow. Breakfast orders are temporarily delayed by causality.','Please do not request yesterday’s toast.','toast','amber'),
-    ('INTERNAL SECURITY','A LITTLE PERFORMANCE ANXIETY','Our progress bar is nervous because everyone keeps staring at it.','Please allow adequate warm-up time.','meter','green'),
-    ('CONTAINMENT LOG','SCP-NULL: THE MISSING FRAME','One frame was last seen traveling between two terminal rows.','If located, return it to the nearest renderer.','scope','blue'),
-    ('HUMAN RESOURCES','NOW HIRING: PIXEL INSPECTORS','Benefits include unlimited imaginary coffee and a remarkably small office.','Applicants must be at least one character tall.','badge','violet'),
-    ('QUALITY ASSURANCE','CERTIFIED NOT DEEP-FRIED','Our fictitious quality department has declared war on fluorescent oranges.','Color accuracy is a feature, not a seasoning.','screen','green'),
-    ('TEMPORAL RESEARCH','A MESSAGE FROM THE FUTURE','Your future self reports that the video eventually finished loading.','Unfortunately, the report was dated last Tuesday.','clock','blue'),
-    ('SITE-49 ENGINEERING','THE BUFFER BUNKER','More room. Fewer awkward interruptions.','Please insert your media.','vault','green'),
-    ('FIELD REPORT','THE INVISIBLE REMOTE','It only changes channels when nobody is looking at it.','We recommend using the arrow keys instead.','remote','violet'),
-    ('OFFICE OF PUBLIC AFFAIRS','A PERFECT MATCH','Two terminals finally agreed on a connection.','Their compatibility was off the charts.','match','violet'),
-    ('ANOMALOUS ADVERTISING','DATE NIGHT AT SITE-49','Two pixels meet under the flickering terminal lights.','Excellent chemistry. No dropped packets.','date','violet'),
-    ('SITE-49 WEATHER','PARTLY CLOUDY WITH BYTES','A localized shower of data is expected over the preparation chamber.','Umbrellas are not compatible with USB.','cloud','blue'),
-    ('IT DEPARTMENT','HAVE YOU TRIED RECONTAINING IT?','The help desk has successfully turned the anomaly off and back on.','The anomaly is now requesting admin privileges. Request denied.','remote','green'),
-    ('THE PIXEL UNION','BUILT TO LAST','Our imaginary employees recommend taking your time.','Finished already? That was quick.','union','amber'),
-    ('ARCHIVE DIVISION','THE FILE THAT FILES ITSELF','A document that organizes every document except itself.','The filing cabinet is under observation.','vault','violet'),
-    ('ANOMALOUS SPORTS','THE INFINITE HOCKEY PUCK','It has been sliding since the beginning of recorded history.','The scoreboard has run out of digits.','scope','blue'),
-    ('LEXI MEDIA NETWORK','GOING FULLSCREEN?','How adventurous. We recommend an excellent connection.','Smooth delivery. No awkward pauses.','spark','red'),
-    ('END OF TRANSMISSION','THANK YOU FOR YOUR PATIENCE','Your entertainment is being transported through an imaginary secure corridor.','Secure. Contain. Entertain.','badge','green'),
+    ("TERMINAL CINEMA","YOUR LIBRARY. YOUR TERMINAL.","Find videos, save favorites and revisit your watch history in one keyboard-driven interface.","Press / to search  |  F for favorites","screen","red"),
+    ("FFMPEG","MEDIA TOOLS THAT WORK ANYWHERE","Convert, inspect and process audio and video from the command line.","Learn more at ffmpeg.org","terminal","green"),
+    ("VLC MEDIA PLAYER","PLAY YOUR MEDIA","A free, open-source multimedia player for a wide variety of formats.","Explore videolan.org","play","amber"),
+    ("BLENDER","CREATE WITHOUT LIMITS","Model, animate and render 3D projects with open-source creative tools.","Start at blender.org","cube","amber"),
+    ("GIMP","MAKE EVERY PIXEL COUNT","Edit images, create compositions and work with layers using free software.","Explore gimp.org","image","green"),
+    ("LIBREOFFICE","YOUR WORK. YOUR DOCUMENTS.","Write documents, build spreadsheets and prepare presentations.","Learn more at libreoffice.org","document","green"),
+    ("KRITA","A CANVAS FOR EVERY IDEA","Sketch, paint and illustrate with a digital art application.","Visit krita.org","brush","violet"),
+    ("AUDACITY","MAKE SOUND YOUR OWN","Record and edit audio, arrange tracks and export your work.","Explore audacityteam.org","wave","blue"),
+    ("OBS STUDIO","SHARE WHAT YOU CREATE","Record your screen and produce live video with open-source software.","Visit obsproject.com","camera","violet"),
+    ("WIKIPEDIA","CURIOSITY STARTS HERE","Explore a free encyclopedia built by volunteer contributors.","Discover wikipedia.org","book","blue"),
+    ("INTERNET ARCHIVE","EXPLORE THE DIGITAL PAST","Browse archived websites and collections of publicly accessible media.","Visit archive.org","archive","amber"),
+    ("OPENSTREETMAP","MAP YOUR WORLD","Discover a collaborative map created by contributors around the world.","Explore openstreetmap.org","map","green"),
+    ("PROJECT GUTENBERG","A LIBRARY WITHOUT WALLS","Discover a collection of free ebooks, including public-domain classics.","Read at gutenberg.org","book","amber"),
+    ("KDE CONNECT","KEEP YOUR DEVICES CONNECTED","Connect supported devices to share files and use helpful cross-device features.","Explore kdeconnect.kde.org","devices","blue"),
+    ("TERMUX","A TERMINAL IN YOUR POCKET","Use a Linux-style command-line environment on supported Android devices.","Learn more at termux.dev","terminal","green"),
+    ("PYTHON","BUILD YOUR NEXT IDEA","Learn programming, automate everyday tasks and explore open-source libraries.","Start at python.org","code","blue"),
+    ("GIT","KEEP TRACK OF YOUR WORK","Record changes, manage branches and collaborate on software projects.","Learn at git-scm.com","branch","red"),
+    ("INKSCAPE","DESIGN AT ANY SCALE","Create vector illustrations, icons and graphics with open-source software.","Explore inkscape.org","brush","violet"),
+    ("KDENLIVE","TELL YOUR STORY","Cut clips, arrange timelines and edit videos with an open-source editor.","Visit kdenlive.org","film","blue"),
+    ("HANDBRAKE","VIDEO CONVERSION MADE SIMPLE","Convert supported video files for different playback needs.","Learn more at handbrake.fr","film","amber"),
 )
 AD_ART={
- 'heart':('  **   **  ',' **** **** ','  *******  ','   *****   ','     *     '),
- 'match':(' .---.     .---.',' | >_|  ♥  |_ <|',' +---+     +---+'),
- 'date':(
-    "⠄⠄⠄⠄⠄⠄⠄⠄⣀⣠⣤⣤⣤⣄⡀⠄⠄⠄ ",
-    "⠄⠄⠄⠄⠄⠄⣴⣿⣿⣿⡿⣿⡿⣗⢌⢳⡀⠄ ",
-    "⠄⠄⠄⠄⠄⣼⣿⡇⣿⠹⡸⡹⣷⡹⡎⣧⢳⠄ ",
-    "⠄⠄⠄⠄⠄⣿⣿⠱⡙⠰⣢⡱⢹⡇⡷⢸⢸⠄ ",
-    "⠄⠄⠄⠄⠄⢿⢸⡈⣉⣤⠠⣴⡄⡇⠁⠄⢸⠄ ",
-    "⠄⠄⠄⠄⠄⠸⡆⡃⡙⢍⣹⡿⢓⠄⠤⣐⡟⠄ ",
-    "⠄⠄⠄⠄⠄⠄⠙⠾⠾⠮⣵⢸⡔⢷⣍⠉⠄⠄ ",
-    "⠄⠄⠄⠄⢀⣴⣾⣿⣷⡺⡋⢞⣎⣚⣛⣳⣴⣶ ",
-    "⠄⠄⠄⠄⢘⣛⣩⣾⣿⣿⣿⣶⣶⣿⣿⣿⣿⣿ ",
-    "⠄⠄⣀⠺⣿⣿⣿⠟⣡⣾⠿⢿⣿⣿⡎⢋⠻⣿ ",
-    "⠄⠄⣉⣠⣿⣿⡏⣼⣿⠁⠶⠄⣿⣿⡇⡼⠄⠈ ",
-    "⠄⠄⣈⠻⠿⠟⢁⠘⢿⣷⣶⣾⣿⠟⡰⠃⠄⠄ ",
-    "⠄⣴⣿⣧⢻⣿⣿⣷⣦⣬⣉⣩⣴⠞⠁⠄⠄⠄ ",
-    "⠄⠘⠿⠿⢸⣿⣿⣿⣿⣿⣿⣿⠁⠄⠄⠄⠄⠄ ",
-    "⠄⢤⡝⣧⢸⣿⣿⣿⣿⣿⣿⠟⠄⠄⠄⠄⠄⠄ ",
-    "⣜⢧⠻⣀⢿⣿⣿⣿⣿⣿⠏⣾⣧⡀⠄⠄⠄⠄ ",
-    "⠹⢂⣾⣿⠸⣿⣿⣿⣿⡏⣼⣿⣿⣷⠄⠄⠄⠄ ",
-    "⠄⣿⣿⣿⣧⠹⣿⢻⡿⢰⣿⣿⣿⣿⣇⠄⠄⠄ ",
-    "⢸⣿⣿⣿⣿⣇⢹⢸⢁⣿⣿⣿⣿⣿⣿⡆⠄⠄ ",
-    "⢸⣿⣿⣿⣿⣿⣆⠄⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄ ",
-    "⠸⣿⣿⣿⣿⣿⣿⠄⢿⣿⣿⣿⣿⣿⣿⡇⠄⠄ ",
-    "⠄⣿⣿⣿⣿⣿⣿⠄⠈⣿⣿⣿⣿⣿⣿⡇⠄",
- ),
- 'spark':(
-    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣴⣾⣿⢟⣡⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡏⠀⠀⠀",
-    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣰⣿⣿⠟⣱⣯⣽⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠀⠀⠀⠀",
-    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣼⣿⡿⢫⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃⠀⠀⠀⠀",
-    "⠀⠀⠀⠀⠀⠀⠀⠀⠀⣼⣿⡿⣱⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣽⣿⣿⣿⣿⠏⠀⠀⠀⠀⠀",
-    "⣧⠀⠀⠀⠀⠀⠀⠀⢰⣿⡿⣹⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣽⢻⠏⣰⣦⠀⠀⠀⠀",
-    "⡹⣧⠀⠀⠀⠀⠀⠀⣼⣿⢱⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠟⠁⠶⡟⠁⢀⡀⠀⠀",
-    "⣿⣜⢧⡀⠀⠀⠀⠀⣿⡏⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⣛⣥⣾⣷⣌⣁⣂⢸⣿⡀⠀",
-    "⣿⣿⣎⢷⡀⠀⠀⠀⣿⢨⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⣛⣛⣻⣯⣭⣭⠭⣭⣷⣶⣿⣿⣿⣿⣿⣿⣿⡡⡀⣿⣿⡀",
-    "⣿⣿⣿⣯⢧⠀⠀⠀⢸⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⢟⣵⢾⣻⡿⠿⠿⣿⠋⣶⣷⠢⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⢿⣿⣷",
-    "⣿⣿⣿⣿⣎⢇⠀⠀⠈⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⣡⡻⢃⠛⢉⣨⣽⣶⣶⣷⣮⣣⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⢸⢋⢉",
-    "⣿⣿⣿⣿⣿⡞⡄⠀⠀⠀⢿⣿⣿⣿⣿⣿⡿⠿⡛⢻⣉⣭⣴⣶⣶⢆⣴⣯⣽⣿⣿⣿⣿⡿⠿⠿⣿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣵⠆⣼",
-    "⣿⣿⣿⣿⣿⣷⢱⠀⠀⠀⠈⠿⣛⠫⣉⢢⣬⣦⣾⣿⣿⣿⡿⢟⢣⣟⣿⣿⢟⣻⣿⣿⣷⣾⣿⣿⣿⣿⣿⡶⠯⣝⣛⣛⣛⣛⣛⡻⠘⠿",
-    "⣿⣿⣿⣿⣿⣿⣇⡄⡠⢔⣢⣵⣾⣧⣿⡿⣿⣿⣿⣿⣿⣛⣯⠃⢟⠛⣍⣉⣭⣭⣿⣭⣭⣭⣭⣭⣷⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣿⣿⢁⣾⣿⣿⣿⣿⣯⣶⣿⣟⣿⣽⣾⡿⢟⠵⣪⣴⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣿⣿⡏⢹⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⢟⡴⣡⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣭⡻⣿⣿⣿⣯⣿⣿⣿⣿⣿⣿⣿⣿⠿⠛⢁⢎⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣮⢻⣿⣿⣿⣿⣿⡿⡛⠉⠁⠀⠀⠀⡞⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣧⠻⣿⣿⣿⣿⣾⣿⡄⠀⠀⠀⢠⢹⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣿⣷⣝⡻⣿⣿⣿⣿⡇⠀⠀⠀⠈⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣝⠻⡿⠃⠀⠀⠀⠀⢺⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀⠀⠀⠀⠀⠈⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⡄⠀⠀⠀⠈⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿",
-    "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀⠀⠀⠈⢻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣏⠉⠉⢉⠉⡉⠉⠉⢹",
-    "⡿⠿⠿⠿⣿⡿⠿⢿⠿⢿⣿⣿⣿⣿⣿⣿⣿⣿⣦⠀⠀⠀⠙⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⡆⢤⠐⠀⠰⢐⢰⣾",
-    "⣧⣠⣤⣢⣿⣣⣧⣤⣴⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀⠀⠀⠀⠙⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧⣤⣤⣤⣤⣄⢤⣤⣬",
- ),
- 'vault': ('+-----------+','|  [ O ]    |','|   /|\\     |','+-----------+'),
- 'scope': ('   .-----.' ,'  /  +  \\','  \\  |  /','   \'-----\''),
- 'screen':('+-------------+','|  > PLAY     |','|             |','+------_------+'),
- 'toast':('  .-------.','  | ::::: |','+-----------+','|  [::::] o |'),
- 'meter':('+-----------+','| [====>  ] |','|    ...    |','+-----------+'),
- # Custom Pixel Union graphic; keep artwork suitable for the general audience.
- 'union':(
-    '+-----------------+',
-    '|   PIXEL UNION   |',
-    '|   [===>     ]   |',
-    '|  BUILT TO LAST  |',
-    '+-----------------+',
- ),
- 'badge':('   /\\','  /49\\','  \\  /','   \\/'),
- 'clock':('  .-------.',' /    |    \\','|     +---  |',' \\_________/'),
- 'remote':('  +-----+','  |  o  |','  | : : |','  +-----+'),
- 'chair':('  +-----+','  |     |','  +-----+--','  |     |'),
- 'cloud':('    .--.',' .-(    )-.','(__________)','  . . . .'),
+    "screen":(" +----------------+ "," |                | "," |      > PLAY    | "," |                | "," +----------------+ ","       |____|       "),
+    "terminal":(" +----------------+ "," | >_             | "," | $ help         | "," |                | "," +----------------+ "),
+    "play":("    .--------.    ","   /          \\   ","  |     |>     |  ","   \\          /   ","    '--------'    "),
+    "cube":("       +----+     ","      /    /|     ","     +----+ |     ","     |    | +     ","     |    |/      ","     +----+       "),
+    "image":(" +----------------+ "," |     o          | "," |    /\\    /\\    | "," |___/  \\__/  \\___| "," +----------------+ "),
+    "document":("    +--------+    ","    | ====   |    ","    | ------ |    ","    | ------ |    ","    | ------ |    ","    +--------+    "),
+    "brush":("           /|     ","          / /     ","         / /      ","        / /       ","       /_/        ","     .-###-.      ","     '-----'      "),
+    "wave":("                  ","   |      |       ","   |  |   | |     "," --|--|---|-|---- ","   |  |   | |     ","      |     |     "),
+    "camera":("   +----------+   ","   |  ( O )   |\\  ","   |          | > ","   +----------+/  "),
+    "book":(" +------+ +------+ "," | ---- | | ---- | "," | ---- | | ---- | "," | ---- | | ---- | "," +------+_+------+ "),
+    "archive":("   +-----------+   ","   | ARCHIVE   |   ","   +-----------+   ","   |  [____]   |   ","   +-----------+   "),
+    "map":(" +----------------+ "," | .----.  /     | "," | |    '--'     | "," | +----.  (x)   | "," |      '------. | "," +----------------+ "),
+    "devices":(" +----------+       "," |          |  +--+ "," |   >_     |  |  | "," +----------+  +--+ ","    |____|          "),
+    "code":(" +----------------+ "," |    <  /  >     | "," |                | "," |   print(...)   | "," +----------------+ "),
+    "branch":("   o-------o       ","    \\              ","     o-----o---o   ","            \\      ","             o     "),
+    "film":(" +----------------+ "," | o o o o o o o  | "," |    |  >  |     | "," | o o o o o o o  | "," +----------------+ "),
 }
 AD_COLORS={'red':(255,103,105),'amber':(249,199,115),'green':(116,222,177),'blue':(120,186,255),'violet':(195,166,255)}
 
@@ -607,27 +551,24 @@ def scene_index(session,part,elapsed):
     return session['order'][n%len(SPONSOR_SCENES)]
 
 def ad_lines(index,cols,rows,title,stage,elapsed,part,remaining,cache,preview=False,progress=None):
-    # Plain text + styles; responsive layout is shared by live and preview screens.
-    w=max(1,min(cols-2,90));limit=max(1,rows-1)
+    # Responsive layout shared by live preparation and offline gallery.
+    w=max(1,min(cols-2,112));limit=max(0,rows-1)
+    if not limit:return []
     dept,headline,body,punch,graphic,palette=SPONSOR_SCENES[index]
     accent='\033[38;2;%d;%d;%dm'%AD_COLORS[palette];green='\033[38;2;116;222;177m'
-    lines=[]; footer=[]
-    def add(t='',style=INK):lines.append((t,style))
-    def multiline(t,style=INK,n=3):
-        for line in wrap(t,w,n):add(line,style)
-    add('SITE-49   /   LEXI MEDIA NETWORK',accent+BOLD)
-    add(f'FICTIONAL SPONSOR  ·  SPOT {index+1:02d} / 20',MUTED)
-    add('━'*w,RULE)
-    if rows>=25 and (graphic not in ('spark','date','union') or all(width(art)<=w for art in AD_ART[graphic])):
-        for art in AD_ART[graphic]:add(art,accent+BOLD)
-        add()
-    add(dept,accent);multiline(headline,WHITE+BOLD,2)
-    multiline(body,INK,4);multiline(punch,accent,3)
-    add('━'*w,RULE)
+    heading=[
+        ('TERMINAL CINEMA   /   COMMUNITY SHOWCASE',WHITE+BOLD),
+        (f'UNPAID PROMOTION  ·  SPOT {index+1:02d} / {len(SPONSOR_SCENES)}',accent),
+        ('━'*w,RULE),
+    ]
+    copy=[(dept,MUTED)]
+    copy.extend((t,WHITE+BOLD) for t in wrap(headline,w,2))
+    copy.extend((t,INK) for t in wrap(body,w,4))
+    copy.extend((t,accent) for t in wrap(punch,w,3))
     if preview:
-        footer=[('AD GALLERY  /  '+f'{index+1:02d} OF 20',accent+BOLD),('Q Back   ← / → Browse',MUTED)]
+        footer=[(f'AD GALLERY  /  {index+1:02d} OF {len(SPONSOR_SCENES)}',accent+BOLD),('Q Back   ← / → Browse',WHITE)]
     else:
-        footer=[('PRE-ROLL  /  PART ONE' if part==1 else 'INTERMISSION  /  PART TWO',accent+BOLD), (title,WHITE),(stage,INK)]
+        footer=[('PRE-ROLL  /  PART ONE' if part==1 else 'INTERMISSION  /  PART TWO',accent+BOLD),(title,WHITE),(stage,INK)]
         if progress is not None:
             pct,eta,speed,rate=progress
             filled=max(0,min(w,int(w*pct/100)))
@@ -637,27 +578,49 @@ def ad_lines(index,cols,rows,title,stage,elapsed,part,remaining,cache,preview=Fa
             footer.extend([(detail,green),('━'*filled+'─'*(w-filled),green)])
             if remaining is not None:footer.append((f'Ad break: {remaining}s minimum remaining',MUTED))
         elif remaining is None:
-            n=(elapsed*3)%max(1,w-7);span=min(7,w);bar='─'*n+'━'*span+'─'*max(0,w-n-span)
-            footer.extend([('Estimating preparation time…',green),(bar,green)])
+            span=min(7,w);n=(elapsed*3)%max(1,w-span+1)
+            footer.extend([('Estimating preparation time…',green),('─'*n+'━'*span+'─'*(w-n-span),green)])
         else:
-            progress=max(0,min(w,int(w*(60-remaining)/60)))
-            footer.extend([(f'Intermission · {remaining:02d}s remaining' if remaining else 'Ad complete · finishing preparation…',green),('━'*progress+'─'*(w-progress),green)])
-        footer.extend([(f'{elapsed}s elapsed  ·  {cache/1048576:.1f} MiB temporary media',MUTED),('Q cancel   ·   Secure. Contain. Entertain.',MUTED)])
-    # Keep status, headline and cancellation visible even with tiny terminals.
-    if len(lines)+len(footer)>limit:
-        room=max(0,limit-len(footer));essential=[(f'SITE-49  /  SPOT {index+1:02d}',accent+BOLD),(headline,WHITE+BOLD),*[(v,INK) for v in wrap(body,w,4)],(punch,accent)]
-        lines=essential[:room]
-    if len(footer)>limit:
-        footer=([footer[0],footer[2],footer[-1]] if not preview else footer)[-limit:]
-    return [(clip(t,w),s) for t,s in (lines+footer)[:limit]]
+            filled=max(0,min(w,int(w*(60-remaining)/60)))
+            footer.extend([(f'Intermission · {remaining:02d}s remaining' if remaining else 'Ad complete · finishing preparation…',green),('━'*filled+'─'*(w-filled),green)])
+        footer.extend([(f'{elapsed}s elapsed  ·  {cache/1048576:.1f} MiB temporary media',MUTED),('Q cancel   ·   Playback preparation',WHITE)])
+    # Always reserve space for controls and preparation status.
+    # On compact terminals, reduce copy instead of overlapping the footer.
+    if len(footer)>=limit:
+        if preview:footer=footer[-limit:]
+        else:
+            status=footer[2:3]+footer[3:5]
+            footer=([footer[0]]+status[:max(0,limit-2)]+[footer[-1]]) if limit>1 else [footer[-1]]
+            footer=footer[:limit]
+        return [(clip(t,w),style) for t,style in footer]
+    room=limit-len(footer)
+    if room>=2:
+        room-=1;separator=[('━'*w,RULE)]
+    else:separator=[]
+    # Artwork is never resampled or partially cropped; preserve its input rows
+    # as a single rectangular block if sufficient space exists.
+    art=AD_ART[graphic]
+    aw=max((width(t) for t in art),default=0)
+    full=heading+copy
+    if art and aw<=w and len(full)+len(art)+1<=room:
+        artwork=[(t+' '*max(0,aw-width(t)),accent+BOLD) for t in art]
+        content=heading+artwork+[('',INK)]+copy
+    elif len(full)<=room:
+        content=full
+    else:
+        essential=[(f'COMMUNITY SPOT {index+1:02d}',accent+BOLD),(headline,WHITE+BOLD)]
+        content=(essential+[(t,INK) for t in wrap(body,w,4)]+[(punch,accent)])[:room]
+    return [(clip(t,w),style) for t,style in content+separator+footer]
 
 def draw_ad(lines,cols,rows):
-    # Overwrite in place in one batch, rather than clear/flash every second.
+    # Single batched update, centered vertically with no line wrap.
     out=['\033[0m\033[H'];top=max(0,(rows-len(lines))//2)
     for y in range(1,rows+1):
         out.append(f'\033[{y};1H\033[2K')
         if top<y<=top+len(lines):
-            text,style=lines[y-top-1];out.append(' '*max(0,(cols-width(text))//2)+style+text+RESET)
+            text,style=lines[y-top-1]
+            text=clip(text,max(0,cols-1))
+            out.append(' '*max(0,(cols-width(text))//2)+style+text+RESET)
     sys.stdout.write(''.join(out));sys.stdout.flush()
 
 def prep_screen(title,stage,start,folder,ad=None,deadline=None,progress=None):
@@ -962,10 +925,8 @@ class Browser:
         if not s:return
         if re.match(r'^(?:www\.)?(?:youtube\.com|youtu\.be)/',s,re.I):s='https://'+s
         if s in (':help',':keys'):self.show_help();return
-        if s==':spark':
-            self.notice='♥ Connection established. The terminal approves.';self.last_signature=None;return
-        if s==':date':
-            self.romance_gallery();return
+        if s in (':spark',':date'):
+            self.notice='Unknown command. Use :help for available commands.';self.last_signature=None;return
         if s==':clear-history':
             clear()
             try:answer=input('Clear watch and search history? [y/N] ').strip().lower()
@@ -990,28 +951,6 @@ class Browser:
             else:
                 self.state['searches']=[s]+[v for v in self.state['searches'] if v!=s][:19];self.persist();self.go('Search','ytsearch60:'+s,s)
         except (ValueError,OSError) as e:self.notice=clip(str(e),150)
-    def romance_gallery(self):
-        # Optional offline Easter egg; no network, persistence or external effects.
-        scenes=(
-            ('A PERFECT MATCH',('   .---.       .---.','   | >_|  ♥    |_ <|','   +---+       +---+'),'Two terminals. One connection.'),
-            ('DATE NIGHT',('       *     .     *','    ♥                 ♥','      ( ^_^) (^_^ )','       /|\\   /|\\'),'Excellent chemistry. No dropped packets.'),
-            ('LOVE AT FIRST BYTE',('      **   **','     **** ****','      *******','       *****','         *'),'Connection established.'),
-        )
-        index=0
-        while True:
-            c,r=size();screen=Screen(c,r)
-            title,art,caption=scenes[index]
-            lines=(title,'',*art,'',caption)
-            top=max(2,(r-len(lines))//2)
-            for i,line in enumerate(lines):
-                screen.put(top+i,max(1,(c-width(line))//2+1),line,ACCENT+BOLD if i==0 else INK)
-            screen.put(max(1,r-1),2,'← → Browse   Q Back',MUTED)
-            screen.draw()
-            with raw_ui():k=event_key(.2)
-            if k in ('q','esc','\r','\n'):break
-            if k=='right':index=(index+1)%len(scenes)
-            elif k=='left':index=(index-1)%len(scenes)
-        self.last_signature=None
     def show_help(self):
         clear()
         print(ACCENT+BOLD+'TERMINAL CINEMA / KEYBOARD GUIDE'+RESET)
@@ -1143,7 +1082,7 @@ class Browser:
                 for i,q in enumerate(self.state['searches'][:min(5,max(0,r-y-5))]):s.put(y+1+i,left,f'{i+1}  {q}',INK)
             elif y+2<r-4:
                 s.put(y,left,'THE SCREEN IS YOURS.',MUTED+BOLD)
-                s.put(y+1,left,'Size is not everything. Smooth playback matters.',MUTED)
+                s.put(y+1,left,'Search, watch and save videos in one place.',MUTED)
         elif self.section=='Settings':
             s.put(5,left,'ADAPTIVE HD',ACCENT+BOLD)
             s.put(6,left,'One automatic profile · always enabled',INK+BOLD)

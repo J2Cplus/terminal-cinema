@@ -59,29 +59,29 @@ check('CLI return and cancellation codes',exits)
 check('player-only rollback preserves updater, trust policy and automatic hold',rollback)
 
 
-def sponsor_art():
+def community_ads():
     assert len(app.SPONSOR_SCENES)==20
+    assert set(app.AD_ART)=={scene[4] for scene in app.SPONSOR_SCENES}
+    assert len({scene[0] for scene in app.SPONSOR_SCENES})==20
     for i,scene in enumerate(app.SPONSOR_SCENES):
-        assert scene[4] in app.AD_ART
-        for c,r in ((20,5),(34,14),(80,24),(120,40)):
-            lines=app.ad_lines(i,c,r,'Fixture','Preparing',1,1,None,0,preview=True)
-            assert len(lines)<=r-1 and all(app.width(line)<=c-2 for line,_ in lines)
-    assert 'heart' in app.AD_ART
-
-check('all 20 sponsor scenes and ASCII artwork fit compact and wide previews',sponsor_art)
-
-
-def hidden_gallery():
+        assert all(32<=ord(ch)<=126 for row in app.AD_ART[scene[4]] for ch in row),i
+        lines=app.ad_lines(i,120,40,'Fixture','Preparing',1,1,None,0,preview=True)
+        plain=[line.rstrip() for line,_ in lines]
+        assert scene[0] in plain and scene[1] in plain,(i,plain)
+        assert any('UNPAID PROMOTION' in line for line in plain)
+        assert all(row.rstrip() in plain for row in app.AD_ART[scene[4]])
+        for c,r in ((10,2),(20,5),(34,14),(80,24),(120,40),(320,80)):
+            for preview in (True,False):
+                for progress in (None,(40,12,1.2,1000)):
+                    lines=app.ad_lines(i,c,r,'Fixture','Preparing',1,1,None,0,preview,progress)
+                    assert len(lines)<=r-1 and all(app.width(line)<=c-2 for line,_ in lines),(i,c,r)
+                    assert lines[-1][0].startswith('Q'),(i,c,r,preview)
+    assert not hasattr(app.Browser,'romance_gallery')
     from types import SimpleNamespace
     b=app.Browser(SimpleNamespace(no_zoom=True,fallback=False))
     try:
-        for dims in ((34,14),(80,24),(160,40)):
-            with patch.object(app,'size',return_value=dims),patch.object(app,'event_key',side_effect=['right','right','q']),patch.object(app,'raw_ui',side_effect=lambda:contextlib.nullcontext()),contextlib.redirect_stdout(io.StringIO()) as out:
-                b.search(':date')
-            assert all(x in out.getvalue() for x in ('A PERFECT MATCH','DATE NIGHT','LOVE AT FIRST BYTE'))
+        for command in (':date',':spark'):
+            b.search(command)
+            assert b.notice.startswith('Unknown command')
     finally:b.close()
-
-check('hidden offline art gallery navigation',hidden_gallery)
-
-assert {'match','date','spark'} <= {scene[4] for scene in app.SPONSOR_SCENES}
-print('PASS romantic artwork appears in rotating sponsor ads')
+check('20 clean community spots, original ASCII icons, responsive layouts and retired Easter eggs',community_ads)

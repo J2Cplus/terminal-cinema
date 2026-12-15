@@ -1,28 +1,13 @@
-# Terminal Cinema V6.6 — Love at First Byte
+# Terminal Cinema — Community Showcase
 
-**Draft release description — not yet published.**
+## Clean advertisement refresh
 
-Site-49's entertainment department has developed an alarming crush on its own buffering system. The pixels have chemistry, the terminals are flirting, and the progress bar has asked for a little privacy.
+- All 20 spots now showcase real software projects and public-interest resources with original, non-sexual ASCII illustrations and practical promotional copy.
+- Advertisements are local, unpaid informational promotions. No partnership, endorsement or commercial sponsorship is implied. No advertising network, tracking or additional network requests are introduced.
+- Removed the previous artwork and double entendres, retired the hidden romance gallery, and refreshed the home screen text.
+- Wider responsive ad layout with consistent artwork alignment, persistent navigation controls and preparation status.
+- Existing playback, user library, updater and calibration logic remain unchanged.
 
-- A refreshed cinema interface, updated navigation and responsive layouts.
-- Twenty fictional sponsor spots, including new romantic terminal artwork and a user-supplied Braille illustration in spot 19.
-- An offline ad gallery for viewers who want to revisit their favorite fictional sponsors.
-- Player rollback that preserves the current updater and pinned trust policy.
-- Improved CLI exit and cancellation handling.
+## Qualification
 
-## Messages from the fictional sponsors
-
-- Love at first byte: a connection so good even the firewall is blushing.
-- Date night at Site-49: dinner, a movie and absolutely no dropped packets.
-- Going fullscreen? At least buy the terminal dinner first.
-- Our buffer likes long movies and meaningful connections.
-- Two terminals, one network. The chemistry is strictly peer-to-peer.
-- You had me at HELLO.
-- The renderer asked for space. We gave it an entire widescreen.
-- No commitment issues here, just Git commits.
-- The progress bar isn't playing hard to get. It's still loading.
-- Relationship status: connected, with excellent signal strength.
-
-## Release qualification
-
-V6.6 remains a development preview. Full regression validation, physical terminal and Android audio testing, and release packaging verification are pending. V6.5 remains the current stable release. Do not treat this draft as a signed or tested installer.
+This source update is subject to focused automated checks and installer validation. Existing published release assets are unchanged until a new release is built and published. Broader physical display and Android audio testing remains outstanding.

@@ -1,3 +1,5 @@
-# V6.6 development preview
+# Terminal Cinema V6.6 maintenance source
 
-Not a release. First pass: updated cinema branding, home tiles, responsive shortcuts, library counts, video-card hierarchy, settings and loading copy. Light wordplay only. Player rollback keeps the current updater and pinned trust policy; automatic checks are held until explicit upgrade. CLI results are propagated for diagnostic operations and cancellation. Existing stable V6.5 is unchanged. Physical UI and Android audio qualification, broader audit fixes, and full regression validation remain required.
+The community showcase replaces all previous loading-screen advertisements with clean, original ASCII illustrations and informational promotions for real software and public resources. No paid sponsorship or affiliation is implied. All ads render offline. This source is distinct from previously published release assets until rebuilt and published.
+
+The existing adaptive playback, user library, player rollback and CLI behavior are unchanged. Focused QA and installer checks are required; physical device and audio qualification remain outstanding.

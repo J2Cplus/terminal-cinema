@@ -16,7 +16,7 @@ Terminal Cinema brings a keyboard-driven video browser and buffered, pre-rendere
 - A one-time offline benchmark using generated HD footage, actual terminal writes and the native frame encoder. Results are saved locally.
 - Rolling local media segments and pre-rendered full/delta terminal frames, rather than waiting for half a video to download.
 - Audio-clock playback, next-segment audio preparation and reduced screen flicker at ordinary segment boundaries.
-- Twenty fictional loading-screen advertisements.
+- Twenty local, unpaid community showcase spots in the current development source, featuring useful software and public resources. No paid sponsor affiliation or ad tracking.
 - Asynchronous terminal output with bounded pending frames, improved clock handling, and stricter video integrity checks.
 - Atomic versioned installation and rollback when a previous installation is retained.
 - Optional GitHub-based automatic updates with release-asset SHA-256 integrity checks and optional independently pinned signing keys.
