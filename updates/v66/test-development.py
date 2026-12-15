@@ -82,3 +82,6 @@ def hidden_gallery():
     finally:b.close()
 
 check('hidden offline art gallery navigation',hidden_gallery)
+
+assert {'match','date','spark'} <= {scene[4] for scene in app.SPONSOR_SCENES}
+print('PASS romantic artwork appears in rotating sponsor ads')
