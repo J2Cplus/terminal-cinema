@@ -1,0 +1,62 @@
+name: Publish V6.6 experimental prerelease
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v66-prerelease.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-v66-prerelease
+  cancel-in-progress: false
+jobs:
+  prerelease:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cdb008779dc6a128e452bca5b2a94c9716959525
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg mpv gcc zlib1g-dev python3-numpy
+      - name: Focused tests and package validation
+        working-directory: updates/v66
+        run: |
+          set -euo pipefail
+          python3 -m py_compile src/*.py test-development.py
+          cc -O3 -std=c11 src/encoder.c -lz -o src/prerender-v57
+          python3 test-development.py
+          python3 src/verify_v6.py src
+          python3 ../v65/evidence/workflow/browser_unit.py src | tee browser-unit.jsonl
+          python3 -c 'import json; rows=[json.loads(x) for x in open("browser-unit.jsonl") if x.startswith("{")]; assert len(rows)==13 and all(x["status"]=="pass" for x in rows)'
+          python3 build-local.py
+          cp dist/youtube-v66-development.sh dist/youtube-update.sh
+          bash -n dist/youtube-update.sh
+          bash dist/youtube-update.sh --verify-only 2>&1 | tee dist/INSTALLER-VALIDATION.txt
+          (cd dist; sha256sum youtube-update.sh terminal-cinema-v6.6-source.tar.gz INSTALLER-VALIDATION.txt > SHA256SUMS)
+      - name: Publish opt-in prerelease
+        working-directory: updates/v66
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v6.6 --repo J2Cplus/terminal-cinema >/dev/null 2>&1; then
+            echo 'V6.6 already exists; refusing to overwrite'; exit 1
+          fi
+          gh api repos/J2Cplus/terminal-cinema/releases/latest --jq '.tag_name' | grep -Fx v6.5
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('RELEASE_NOTES.md').read_text()
+          p = p.replace('**Draft release description — not yet published.**', '**Experimental prerelease — manual opt-in only.**')
+          p = p.replace('Full regression validation, physical terminal and Android audio testing, and release packaging verification are pending.', 'Focused automated tests and installer validation are required by this publication workflow. Full regression validation and physical terminal and Android audio testing remain pending.')
+          p = p.replace('Do not treat this draft as a signed or tested installer.', 'This is not a signed or stable-release-qualified installer. Verify the attached SHA256SUMS before installation.')
+          Path('dist/RELEASE_NOTES.md').write_text(p)
+          PY
+          gh release create v6.6 dist/youtube-update.sh dist/terminal-cinema-v6.6-source.tar.gz dist/SHA256SUMS dist/INSTALLER-VALIDATION.txt --repo J2Cplus/terminal-cinema --target cdb008779dc6a128e452bca5b2a94c9716959525 --title 'V6.6 — Love at First Byte' --notes-file dist/RELEASE_NOTES.md --prerelease --latest=false
+          gh api repos/J2Cplus/terminal-cinema/releases/tags/v6.6 | jq -e '.prerelease and (.draft == false) and (.assets | length == 4)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v66-prerelease-packaging
+          path: updates/v66/dist/
+          if-no-files-found: warn
