@@ -1,0 +1,60 @@
+name: Promote tested Version 6.5 public release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/promote-v65.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: promote-v65
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify release and successful full QA of exact source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/J2Cplus/terminal-cinema/releases/tags/v6.5 > release.json
+          jq -e '.id == 483793488 and .tag_name == "v6.5" and .draft == false and .target_commitish == "e28a33819d75e6662c43b2adb3bc923a89ff75e8"' release.json
+          jq -e 'any(.assets[]; .name == "youtube-update.sh" and .digest == "sha256:5a66654c91ec6f9f409686a3f4a1f538cb079e87f8892d2d1d7124e8ffff1678") and any(.assets[]; .name == "terminal-cinema-v6.5-source.tar.gz" and .digest == "sha256:c5fc8d655025e285197afa390bfdfd61b25a006608395f871f2a273a46f8e9be")' release.json
+          gh api repos/J2Cplus/terminal-cinema/actions/runs/49631456349 | jq -e '.head_sha == "e28a33819d75e6662c43b2adb3bc923a89ff75e8" and .conclusion == "success"'
+          gh api repos/J2Cplus/terminal-cinema/actions/runs/49631679791 --jq '.conclusion' | grep -Fx success
+          gh api repos/J2Cplus/terminal-cinema/releases/latest --jq '.tag_name' | grep -Ex 'v6\.(3|5)'
+          gh run download 49631456349 --repo J2Cplus/terminal-cinema --name v65-audit-e28a33819d75e6662c43b2adb3bc923a89ff75e8 --dir qa
+          echo '5a66654c91ec6f9f409686a3f4a1f538cb079e87f8892d2d1d7124e8ffff1678  qa/dist/youtube-v65-audit-candidate.sh' | sha256sum -c -
+          echo 'c5fc8d655025e285197afa390bfdfd61b25a006608395f871f2a273a46f8e9be  qa/dist/terminal-cinema-v6.5-source.tar.gz' | sha256sum -c -
+      - name: Promote existing assets without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          # Version 6.5 Public Release
+
+          The twice-audited V6.5 candidate is promoted at the project owner's request following successful installation and positive device feedback. No binaries have changed since the prerelease.
+
+          ## Highlights
+          - Independent audit patches and follow-up corrections across playback, browser, cache, security and installation.
+          - Asynchronous terminal output worker, bounded latest-frame queue, improved audio-clock handling and responsive cancellation.
+          - Byte-equivalent native encoder optimizations, improved calibration and strict video integrity checks.
+          - Atomic installation, rollback support, bounded recovery and more detailed diagnostics.
+
+          ## Validation
+          The full automated QA run passed on Linux, including actual mpv IPC (null audio output), pause/resume, volume/mute, audio tails, preloaded handoff, pipeline, PTY backpressure, native encoding and installer tests. The installer and source match the successful QA artifact exactly.
+          - Full QA: https://github.com/J2Cplus/terminal-cinema/actions/runs/49631456349
+          - Exact source: e28a33819d75e6662c43b2adb3bc923a89ff75e8
+          - The attached audit closure report is historical and includes limitations identified before promotion.
+
+          ## Known limitations
+          Physical screen refresh, tearing and audio output have not been independently certified across Android/ChromeOS devices. Owner-managed release-signing keys are not provisioned. Long-stream recovery, shared filesystem reservation and other partial audit findings remain documented. Public release does not imply every audit finding is closed.
+
+          ## Installation
+          Download youtube-update.sh, verify its SHA-256 against SHA256SUMS, then run it inside Termux. Existing configured installations can use YouTube --update. V6.3 remains available as a fallback. V6.5 includes YouTube --rollback when a previous installation is retained.
+          NOTES
+          gh release edit v6.5 --repo J2Cplus/terminal-cinema --title "Version 6.5 Public Release" --prerelease=false --latest --notes-file notes.md
+          gh api repos/J2Cplus/terminal-cinema/releases/latest | jq -e '.id == 483793488 and .tag_name == "v6.5" and .prerelease == false and .draft == false and any(.assets[]; .name == "youtube-update.sh" and .digest == "sha256:5a66654c91ec6f9f409686a3f4a1f538cb079e87f8892d2d1d7124e8ffff1678")'
