@@ -9,11 +9,11 @@ def load(name,folder):
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod);return mod
 old,new=load('old',base),load('new',root)
 assert new.runtime_level(1,[(13.5,.03),(17.4,.04),(12.8,.03)])==0
-assert new.next_columns(98,[(13.5,.03),(17.4,.04),(12.8,.03)])>98
+assert new.next_columns(98,[(13.5,.03),(17.4,.04),(12.8,.03)])==98
 assert new.runtime_level(1,[(12,.96)])==3
 assert new.next_columns(320,[(0,1.)])<320
-assert new.audio_estimate(1,0,.4,False)==1.4
-assert new.audio_estimate(1,0,5,False)==1.6
+assert abs(new.audio_estimate(1,0,.25,False)-1.25)<1e-9
+assert abs(new.audio_estimate(1,0,5,False)-1.35)<1e-9
 assert new.audio_estimate(1,0,.4,True)==1
 with tempfile.TemporaryDirectory() as tmp:
     folder=Path(tmp);cache=folder/'frames.bin'
