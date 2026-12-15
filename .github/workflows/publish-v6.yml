@@ -1,0 +1,55 @@
+name: Version 6 Beta Public Release
+on:
+  push:
+    branches: [main]
+    paths: ['release/**', '.github/workflows/publish-v6.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: terminal-cinema-v6
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg mpv clang zlib1g-dev
+      - name: Build and validate complete standalone application
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash release/build-v6.sh
+      - name: Publish verified Version 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v6.0 >/dev/null 2>&1; then
+            echo 'Version 6 release already exists; assets left unchanged.'
+            exit 0
+          fi
+          cat > release-notes.md <<'NOTES'
+          # Version 6 Beta Public Release
+
+          Terminal Cinema's first consolidated public beta for Termux.
+
+          - One-time offline device calibration and one Adaptive HD 1080p profile.
+          - Rolling pre-rendered video segments, audio synchronization, and seamless frame handoffs.
+          - Keyboard-driven search, high-resolution thumbnails, favorites, history, and 20 fictional loading-screen ads.
+          - Complete fresh-install and upgrade installer; no older versions required.
+          - Optional GitHub-based automatic updates.
+
+          ## Install
+
+          Download **youtube-update.sh** and run `bash youtube-update.sh` inside Termux, then launch `YouTube`.
+
+          Existing installations configured for this repository can use `YouTube --update`.
+
+          The source archive and SHA256SUMS are also attached. The Linux automated checks validate the assembled application and offline rendering pipeline; Android/ChromeOS hardware performance is not guaranteed. No root or developer mode is required. Use only on permitted devices and networks.
+
+          **Beta:** visible detail depends on the terminal grid and device performance. A 1080p source is not the same as 1080p physical terminal output.
+          NOTES
+          gh release create v6.0 dist/youtube-update.sh dist/terminal-cinema-v6-source.tar.gz dist/SHA256SUMS --target "$GITHUB_SHA" --title "Version 6 Beta Public Release" --notes-file release-notes.md --latest
