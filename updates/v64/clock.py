@@ -15,8 +15,19 @@ rep("    def poll(self):\n        while select.select([self.sock],[],[],0)[0]:",
         now=time.monotonic()
         if now>=self.next_clock_query:
             self.next_clock_query=now+.10
-            self.sock.sendall(b'{"command":["get_property","time-pos"],"request_id":6304}\n')
+            try:self.sock.sendall(b'{"command":["get_property","time-pos"],"request_id":6304}\n')
+            except (BrokenPipeError,ConnectionResetError):
+                # mpv closes its IPC socket slightly before process exit.
+                try:self.proc.wait(timeout=.25)
+                except subprocess.TimeoutExpired:raise ValueError('Audio IPC closed while mpv was running')
+                return self.pos
         while select.select([self.sock],[],[],0)[0]:''')
+rep("            data=self.sock.recv(65536)\n            if not data:break",r'''            try:data=self.sock.recv(65536)
+            except ConnectionResetError:data=b''
+            if not data:
+                try:self.proc.wait(timeout=.25)
+                except subprocess.TimeoutExpired:raise ValueError('Audio IPC ended before mpv exited')
+                break''')
 rep("                    if o.get('event')=='property-change' and o.get('name')=='time-pos' and isinstance(o.get('data'),(int,float)):self.pos=float(o['data'])",
     """                    clock_event=o.get('event')=='property-change' and o.get('name')=='time-pos'
                     clock_reply=o.get('request_id')==6304 and o.get('error')=='success'
@@ -28,7 +39,7 @@ rep("            self.buf+=data\n            while b'\\n' in self.buf:", "      
 # indefinitely if the underlying audio device really stalls.
 rep("def first_picture(fd,display,clear_first):",'''def audio_estimate(pos,observed,now,paused):
     if paused:return pos
-    return pos+min(.60,max(0.,now-observed))
+    return pos+min(.35,max(0.,now-observed))
 
 def first_picture(fd,display,clear_first):''')
 rep("                    if not paused and lastpos>=0:pos+=min(.10,max(0,now-observed))",
@@ -48,5 +59,5 @@ rep("    if sum(fps<19 or busy>.82 for fps,busy in recent)*2>=len(recent):",
     "    if sum(busy>.82 or (fps<19 and busy>.65) for fps,busy in recent)*2>=len(recent):")
 rep("    if all(fps>=22 and busy<.53 for fps,busy in recent):",
     "    if all(busy<.25 for fps,busy in recent):")
-s=s.replace('V6.3 Adaptive HD:','V6.4 clock development:');compile(s,str(p),'exec');p.write_text(s)
+s=s.replace('V6.3 Adaptive HD:','V6.4 Adaptive HD:');compile(s,str(p),'exec');p.write_text(s)
 print('Clock and quality-adaptation development patch applied.')
