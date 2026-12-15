@@ -522,7 +522,30 @@ SPONSOR_SCENES = (
 AD_ART={
  'heart':('  **   **  ',' **** **** ','  *******  ','   *****   ','     *     '),
  'match':(' .---.     .---.',' | >_|  ♥  |_ <|',' +---+     +---+'),
- 'date':('    *       *','  ( ^_^) (^_^ )','   /|\\     /|\\','       ♥'),
+ 'date':(
+    "⠄⠄⠄⠄⠄⠄⠄⠄⣀⣠⣤⣤⣤⣄⡀⠄⠄⠄ ",
+    "⠄⠄⠄⠄⠄⠄⣴⣿⣿⣿⡿⣿⡿⣗⢌⢳⡀⠄ ",
+    "⠄⠄⠄⠄⠄⣼⣿⡇⣿⠹⡸⡹⣷⡹⡎⣧⢳⠄ ",
+    "⠄⠄⠄⠄⠄⣿⣿⠱⡙⠰⣢⡱⢹⡇⡷⢸⢸⠄ ",
+    "⠄⠄⠄⠄⠄⢿⢸⡈⣉⣤⠠⣴⡄⡇⠁⠄⢸⠄ ",
+    "⠄⠄⠄⠄⠄⠸⡆⡃⡙⢍⣹⡿⢓⠄⠤⣐⡟⠄ ",
+    "⠄⠄⠄⠄⠄⠄⠙⠾⠾⠮⣵⢸⡔⢷⣍⠉⠄⠄ ",
+    "⠄⠄⠄⠄⢀⣴⣾⣿⣷⡺⡋⢞⣎⣚⣛⣳⣴⣶ ",
+    "⠄⠄⠄⠄⢘⣛⣩⣾⣿⣿⣿⣶⣶⣿⣿⣿⣿⣿ ",
+    "⠄⠄⣀⠺⣿⣿⣿⠟⣡⣾⠿⢿⣿⣿⡎⢋⠻⣿ ",
+    "⠄⠄⣉⣠⣿⣿⡏⣼⣿⠁⠶⠄⣿⣿⡇⡼⠄⠈ ",
+    "⠄⠄⣈⠻⠿⠟⢁⠘⢿⣷⣶⣾⣿⠟⡰⠃⠄⠄ ",
+    "⠄⣴⣿⣧⢻⣿⣿⣷⣦⣬⣉⣩⣴⠞⠁⠄⠄⠄ ",
+    "⠄⠘⠿⠿⢸⣿⣿⣿⣿⣿⣿⣿⠁⠄⠄⠄⠄⠄ ",
+    "⠄⢤⡝⣧⢸⣿⣿⣿⣿⣿⣿⠟⠄⠄⠄⠄⠄⠄ ",
+    "⣜⢧⠻⣀⢿⣿⣿⣿⣿⣿⠏⣾⣧⡀⠄⠄⠄⠄ ",
+    "⠹⢂⣾⣿⠸⣿⣿⣿⣿⡏⣼⣿⣿⣷⠄⠄⠄⠄ ",
+    "⠄⣿⣿⣿⣧⠹⣿⢻⡿⢰⣿⣿⣿⣿⣇⠄⠄⠄ ",
+    "⢸⣿⣿⣿⣿⣇⢹⢸⢁⣿⣿⣿⣿⣿⣿⡆⠄⠄ ",
+    "⢸⣿⣿⣿⣿⣿⣆⠄⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄ ",
+    "⠸⣿⣿⣿⣿⣿⣿⠄⢿⣿⣿⣿⣿⣿⣿⡇⠄⠄ ",
+    "⠄⣿⣿⣿⣿⣿⣿⠄⠈⣿⣿⣿⣿⣿⣿⡇⠄",
+ ),
  'spark':(
     "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣴⣾⣿⢟⣡⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡏⠀⠀⠀",
     "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣰⣿⣿⠟⣱⣯⣽⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠀⠀⠀⠀",
@@ -587,7 +610,7 @@ def ad_lines(index,cols,rows,title,stage,elapsed,part,remaining,cache,preview=Fa
     add('SITE-49   /   LEXI MEDIA NETWORK',accent+BOLD)
     add(f'FICTIONAL SPONSOR  ·  SPOT {index+1:02d} / 20',MUTED)
     add('━'*w,RULE)
-    if rows>=25 and (graphic!='spark' or all(width(art)<=w for art in AD_ART[graphic])):
+    if rows>=25 and (graphic not in ('spark','date') or all(width(art)<=w for art in AD_ART[graphic])):
         for art in AD_ART[graphic]:add(art,accent+BOLD)
         add()
     add(dept,accent);multiline(headline,WHITE+BOLD,2)
