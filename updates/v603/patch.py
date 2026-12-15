@@ -95,7 +95,7 @@ s=replace(s,"            def display(i,delta):\n                off,n=frames[i][
             def display(i,slot):
                 nonlocal failed,bytes_written
                 off,n=frames[i][int(slot)];f.seek(off)
-                prefix=b'' if slot else b'\x18\x1b[0m'
+                prefix=b'' if slot else b'\x18\x1b[0m'+(SYNC_END if getattr(pipe,'sync_capable',False) and not getattr(pipe,'sync',False) else b'')
                 data=prefix+zlib.decompress(f.read(n))
                 good,pipe.sync=present_frame(fd,data,getattr(pipe,'sync',False))
                 if good:counts[int(slot)]+=1;bytes_written+=len(data)
@@ -107,7 +107,7 @@ s=replace(s,'    a=None;frames=item[\'index\'];fps=pipe.fps','    a=None;frames=
 s=replace(s,'| writer={load*100:.0f}%\\n")','| writer={load*100:.0f}% | full={counts[0]} | delta={counts[1]} | bridge={counts[2]} | incomplete={failed} | bytes={bytes_written}\\n")')
 s=replace(s,"if fd is None:fd=os.open('/dev/tty',os.O_WRONLY|os.O_NONBLOCK)",'''if fd is None:
                                     fd=os.open('/dev/tty',os.O_RDWR|os.O_NONBLOCK)
-                                    pipe.sync=detect_sync(fd)
+                                    pipe.sync=detect_sync(fd);pipe.sync_capable=pipe.sync
                                     with stats.open('a') as out:out.write('Presentation: '+('synchronized' if pipe.sync else 'compatibility')+'\\n')''')
 s=replace(s,"try:draw(fd,b'\\x18\\x1b[0m\\x1b[2J\\x1b[H\\x1b[?25h]')","try:draw(fd,b'\\x18\\x1b[0m'+(SYNC_END if getattr(pipe,'sync',False) else b'')+b'\\x1b[2J\\x1b[H\\x1b[?25h]')")
 s=s.replace('V5.9 Adaptive HD:','V6.0.3 Adaptive HD:')
