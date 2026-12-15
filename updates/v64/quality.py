@@ -26,6 +26,13 @@ rep("    d=benchmark_profile(app);cap=int(d['columns']) if d else 144\n    targe
     if target<cols and cols>base:target=min(base,target)
     target=min(320,target)''')
 rep("f\"Calibrated font target: {d['columns']} columns | current target: {profile_columns(app)}\\n\"","f\"Calibrated baseline: {d['columns']} columns | adaptive detail target: {profile_columns(app)}\\n\"")
+# Separate clock cadence from terminal-write pressure in --stats.
+rep("lastpos=-1.;advance=start;observed=start","lastpos=-1.;advance=start;observed=start;clock_updates=0;max_clock_gap=0.")
+rep("                    if pos!=lastpos:lastpos=pos;advance=observed=now",
+    """                    if pos!=lastpos:
+                        if lastpos>=0 and not paused:max_clock_gap=max(max_clock_gap,now-observed)
+                        clock_updates+=1;lastpos=pos;advance=observed=now""")
+rep("| incomplete={failed} | bytes={bytes_written}\\n\")","| incomplete={failed} | bytes={bytes_written} | clock_updates={clock_updates} | clock_gap_ms={max_clock_gap*1000:.0f}\\n\")")
 # Calibration self-test expects short, healthy observations not to exceed the
 # baseline. New dedicated tests cover exploratory growth after three segments.
 compile(s,str(p),'exec');p.write_text(s)
