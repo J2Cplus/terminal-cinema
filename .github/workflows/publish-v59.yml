@@ -1,0 +1,55 @@
+name: Test and publish Terminal Cinema V5.9
+on:
+  push:
+    branches: [main]
+    paths: ['updates/v5.9.sh']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test calibration, migration and prerender
+        run: |
+          set -euo pipefail
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          bash -n updates/v5.9.sh
+          export HOME="$(mktemp -d)"
+          app="$HOME/.local/share/youtube-v4"
+          mkdir -p "$app"
+          python - "$app" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          s=Path('updates/v5.7.1.sh').read_text()
+          py=s.split('cat > "$stage/prerender_v57.py" <<\'PY\'\n',1)[1].split('\nPY\ncc=',1)[0]
+          c=s.split('cat > "$stage/prerender.c" <<\'C\'\n',1)[1].split('\nC\ncat',1)[0]
+          (p/'prerender_v57.py').write_text(py)
+          (p/'encoder.c').write_text(c)
+          (p/'app.py').write_text("""VERSION='5.7.1'
+          # YouTube V5.7.1 Terminal Cinema
+          import prerender_v57
+          def cinema_play(*args,**kwargs):
+              return prerender_v57.run(globals(),*args,**kwargs)
+          def main():
+              p=argparse.ArgumentParser();args=p.parse_args()
+              APP.mkdir(parents=True,exist_ok=True);b=Browser(args)
+          """)
+          PY
+          cc -O3 -std=c11 "$app/encoder.c" -lz -o "$app/prerender-v57"
+          bash updates/v5.8.sh
+          bash updates/v5.9.sh
+          python -m py_compile "$app/app.py" "$app/prerender_v59.py"
+          python "$app/prerender_v59.py" "$app/prerender-v57"
+          bash updates/v5.9.sh
+      - name: Publish tested release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp updates/v5.9.sh youtube-update.sh
+          if ! gh release view v5.9 >/dev/null 2>&1; then
+            gh release create v5.9 youtube-update.sh --target "$GITHUB_SHA" --title "Terminal Cinema V5.9 - Device calibration" --notes "One-time local 1080p calibration with real terminal writes, persistent adaptive profile, retained rolling prerender and seamless handoffs. Requires V5.8."
+          fi
