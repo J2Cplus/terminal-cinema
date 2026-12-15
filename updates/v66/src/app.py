@@ -513,7 +513,7 @@ SPONSOR_SCENES = (
     ('ANOMALOUS ADVERTISING','DATE NIGHT AT SITE-49','Two pixels meet under the flickering terminal lights.','Excellent chemistry. No dropped packets.','date','violet'),
     ('SITE-49 WEATHER','PARTLY CLOUDY WITH BYTES','A localized shower of data is expected over the preparation chamber.','Umbrellas are not compatible with USB.','cloud','blue'),
     ('IT DEPARTMENT','HAVE YOU TRIED RECONTAINING IT?','The help desk has successfully turned the anomaly off and back on.','The anomaly is now requesting admin privileges. Request denied.','remote','green'),
-    ('THE PIXEL UNION','BUILT TO LAST','Our imaginary employees recommend taking your time.','Finished already? That was quick.','meter','amber'),
+    ('THE PIXEL UNION','BUILT TO LAST','Our imaginary employees recommend taking your time.','Finished already? That was quick.','union','amber'),
     ('ARCHIVE DIVISION','THE FILE THAT FILES ITSELF','A document that organizes every document except itself.','The filing cabinet is under observation.','vault','violet'),
     ('ANOMALOUS SPORTS','THE INFINITE HOCKEY PUCK','It has been sliding since the beginning of recorded history.','The scoreboard has run out of digits.','scope','blue'),
     ('LEXI MEDIA NETWORK','GOING FULLSCREEN?','How adventurous. We recommend an excellent connection.','Smooth delivery. No awkward pauses.','spark','red'),
@@ -578,6 +578,14 @@ AD_ART={
  'screen':('+-------------+','|  > PLAY     |','|             |','+------_------+'),
  'toast':('  .-------.','  | ::::: |','+-----------+','|  [::::] o |'),
  'meter':('+-----------+','| [====>  ] |','|    ...    |','+-----------+'),
+ # Custom Pixel Union graphic; keep artwork suitable for the general audience.
+ 'union':(
+    '+-----------------+',
+    '|   PIXEL UNION   |',
+    '|   [===>     ]   |',
+    '|  BUILT TO LAST  |',
+    '+-----------------+',
+ ),
  'badge':('   /\\','  /49\\','  \\  /','   \\/'),
  'clock':('  .-------.',' /    |    \\','|     +---  |',' \\_________/'),
  'remote':('  +-----+','  |  o  |','  | : : |','  +-----+'),
@@ -610,7 +618,7 @@ def ad_lines(index,cols,rows,title,stage,elapsed,part,remaining,cache,preview=Fa
     add('SITE-49   /   LEXI MEDIA NETWORK',accent+BOLD)
     add(f'FICTIONAL SPONSOR  ·  SPOT {index+1:02d} / 20',MUTED)
     add('━'*w,RULE)
-    if rows>=25 and (graphic not in ('spark','date') or all(width(art)<=w for art in AD_ART[graphic])):
+    if rows>=25 and (graphic not in ('spark','date','union') or all(width(art)<=w for art in AD_ART[graphic])):
         for art in AD_ART[graphic]:add(art,accent+BOLD)
         add()
     add(dept,accent);multiline(headline,WHITE+BOLD,2)
