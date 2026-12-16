@@ -1,6 +1,6 @@
 # Terminal Cinema
 
-**Version 6.5 Public Release** · A full-color terminal video player for Termux.
+**Terminal Cinema V6.5 series** · A full-color terminal video player for Termux.
 
 [Releases](https://github.com/J2Cplus/terminal-cinema/releases) · [Report a bug](https://github.com/J2Cplus/terminal-cinema/issues/new) · [Build status](https://github.com/J2Cplus/terminal-cinema/actions)
 
@@ -16,12 +16,14 @@ Terminal Cinema brings a keyboard-driven video browser and buffered, pre-rendere
 - A one-time offline benchmark using generated HD footage, actual terminal writes and the native frame encoder. Results are saved locally.
 - Rolling local media segments and pre-rendered full/delta terminal frames, rather than waiting for half a video to download.
 - Audio-clock playback, next-segment audio preparation and reduced screen flicker at ordinary segment boundaries.
-- Twenty local, unpaid community showcase spots in the current development source, featuring useful software and public resources. No paid sponsor affiliation or ad tracking.
+- Twenty local, unpaid community showcase spots in the V6.5.1 source, featuring useful software and public resources. No paid sponsor affiliation or ad tracking.
 - Asynchronous terminal output with bounded pending frames, improved clock handling, and stricter video integrity checks.
 - Atomic versioned installation and rollback when a previous installation is retained.
 - Optional GitHub-based automatic updates with release-asset SHA-256 integrity checks and optional independently pinned signing keys.
 
 ## Installation
+
+V6.5.1 is the cleaned interface maintenance release. Once the gated publication workflow succeeds, its installer and SHA256SUMS will be available on the [releases page](https://github.com/J2Cplus/terminal-cinema/releases). The pinned V6.5 installation below remains a verified fallback.
 
 ### New installation (Termux)
 

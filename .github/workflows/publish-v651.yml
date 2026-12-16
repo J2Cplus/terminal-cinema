@@ -1,0 +1,69 @@
+name: Publish V6.5.1 public release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v651.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-v651
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg mpv gcc zlib1g-dev python3-numpy
+      - name: Focused regression and offline browser integration
+        working-directory: updates/v651
+        run: |
+          set -euo pipefail
+          python3 -m py_compile src/*.py test-development.py
+          cc -O3 -std=c11 src/encoder.c -lz -o src/prerender-v57
+          python3 test-development.py
+          python3 src/verify_v6.py src
+          python3 ../v65/evidence/workflow/browser_unit.py src | tee browser-unit.jsonl
+          python3 -c 'import json; rows=[json.loads(x) for x in open("browser-unit.jsonl") if x.startswith("{")]; assert len(rows)==13 and all(x["status"]=="pass" for x in rows)'
+          python3 ../v65/browser_pty_v65.py src browser-pty
+          python3 -c 'import json; rows=json.load(open("browser-pty/browser-pty.json")); assert len(rows)==19 and all(x["status"]=="pass" for x in rows), rows'
+      - name: Build deterministic installer and validate
+        working-directory: updates/v651
+        run: |
+          set -euo pipefail
+          python3 build-local.py
+          bash -n dist/youtube-update.sh
+          bash dist/youtube-update.sh --verify-only 2>&1 | tee dist/INSTALLER-VALIDATION.txt
+          cp browser-unit.jsonl browser-pty/browser-pty.json dist/
+          (cd dist; sha256sum youtube-update.sh terminal-cinema-v6.5.1-source.tar.gz INSTALLER-VALIDATION.txt browser-unit.jsonl browser-pty.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - name: Publish verified public release
+        working-directory: updates/v651
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v6.5.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'V6.5.1 already exists; refusing to overwrite'; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin refs/tags/v6.5.1 >/dev/null 2>&1; then
+            echo 'V6.5.1 tag already exists; refusing to overwrite'; exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' | grep -Fx v6.5
+          gh release create v6.5.1 dist/youtube-update.sh dist/terminal-cinema-v6.5.1-source.tar.gz dist/SHA256SUMS dist/INSTALLER-VALIDATION.txt dist/browser-unit.jsonl dist/browser-pty.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'V6.5.1 — Community Showcase' --notes-file RELEASE_NOTES.md --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name == "v6.5.1" and (.draft == false) and (.prerelease == false) and (.assets | length == 6)'
+          mkdir -p verified-download
+          gh release download v6.5.1 --repo "$GITHUB_REPOSITORY" --dir verified-download
+          (cd verified-download; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v651-release-evidence
+          path: |
+            updates/v651/dist/
+            updates/v651/browser-pty/
+            updates/v651/browser-unit.jsonl
+          if-no-files-found: warn
