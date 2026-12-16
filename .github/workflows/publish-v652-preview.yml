@@ -1,0 +1,59 @@
+name: V6.5.2 Arcade preview release
+on:
+  push:
+    branches: [arcade-webview-preview]
+    paths: ['.github/workflows/publish-v652-preview.yml','updates/v652/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: v652-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and verify Android companion
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          bash updates/v652/android/build.sh
+      - name: Terminal regression and installer checks
+        working-directory: updates/v652
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y ffmpeg mpv gcc zlib1g-dev python3-numpy
+          python3 -m py_compile src/*.py test-development.py
+          cc -O3 -std=c11 src/encoder.c -lz -o src/prerender-v57
+          python3 test-development.py
+          python3 src/verify_v6.py src
+          python3 build-local.py
+          bash -n dist/youtube-update.sh
+          bash dist/youtube-update.sh --verify-only 2>&1 | tee dist/INSTALLER-VALIDATION.txt
+          (cd dist; sha256sum youtube-update.sh terminal-cinema-v6.5.2-source.tar.gz cinema-arcade-preview.apk APK-VALIDATION.txt INSTALLER-VALIDATION.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - name: Publish manual opt-in prerelease
+        working-directory: updates/v652
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v6.5.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'Release exists'; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' | grep -Fx v6.5.1
+          gh release create v6.5.2 dist/youtube-update.sh dist/terminal-cinema-v6.5.2-source.tar.gz dist/cinema-arcade-preview.apk dist/APK-VALIDATION.txt dist/INSTALLER-VALIDATION.txt dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'V6.5.2 — Cinema Arcade Preview' --notes-file RELEASE_NOTES.md --prerelease --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v6.5.2" | jq -e '.prerelease and (.draft == false) and (.assets | length == 6)'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' | grep -Fx v6.5.1
+          mkdir verified-download
+          gh release download v6.5.2 --repo "$GITHUB_REPOSITORY" --dir verified-download
+          (cd verified-download; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v652-preview-evidence
+          path: updates/v652/dist/
+          if-no-files-found: warn
