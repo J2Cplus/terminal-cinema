@@ -1,0 +1,50 @@
+name: V6.5.3 Web App preview
+on:
+  push:
+    branches: [web-app-preview]
+    paths: ['.github/workflows/publish-v653-preview.yml','updates/v653/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: v653-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regression and installer checks
+        working-directory: updates/v653
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y ffmpeg mpv gcc zlib1g-dev python3-numpy
+          python3 -m py_compile src/*.py test-development.py
+          cc -O3 -std=c11 src/encoder.c -lz -o src/prerender-v57
+          python3 test-development.py
+          python3 src/verify_v6.py src
+          python3 build-local.py
+          bash -n dist/youtube-update.sh
+          bash dist/youtube-update.sh --verify-only 2>&1 | tee dist/INSTALLER-VALIDATION.txt
+          (cd dist; sha256sum youtube-update.sh terminal-cinema-v6.5.3-source.tar.gz INSTALLER-VALIDATION.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - name: Publish prerelease
+        working-directory: updates/v653
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' | grep -Fx v6.5.1
+          if gh release view v6.5.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
+          gh release create v6.5.3 dist/youtube-update.sh dist/terminal-cinema-v6.5.3-source.tar.gz dist/INSTALLER-VALIDATION.txt dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'V6.5.3 — Web App Preview' --notes-file RELEASE_NOTES.md --prerelease --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v6.5.3" | jq -e '.prerelease and (.draft == false) and (.assets | length == 4)'
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' | grep -Fx v6.5.1
+          mkdir verified-download
+          gh release download v6.5.3 --repo "$GITHUB_REPOSITORY" --dir verified-download
+          (cd verified-download; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-app-preview-evidence
+          path: updates/v653/dist/
+          if-no-files-found: warn
