@@ -1,7 +1,7 @@
-name: Website shortcut checks
+name: Arcade integration checks
 on:
   push:
-    branches: [web-shortcut]
+    branches: [web-shortcut, arcade]
 permissions:
   contents: read
 jobs:
@@ -23,5 +23,5 @@ jobs:
           bash dist/youtube-update.sh --verify-only
       - uses: actions/upload-artifact@v4
         with:
-          name: website-shortcut-test-installer
+          name: arcade-test-installer
           path: updates/v651/dist/

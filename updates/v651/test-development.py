@@ -128,6 +128,32 @@ def website_shortcut():
                 b.section='Home';b.home_selected=4;b.notice=''
                 with patch.object(app,'size',return_value=(c,r)),contextlib.redirect_stdout(io.StringIO()) as out:
                     b.render([],False,False,None,[],app.grid_layout(c,r))
-                assert 'Website' in out.getvalue()
+                assert 'Games' in out.getvalue()
     finally:b.close()
 check('local website shortcut, explicit external launch and safe URL handling',website_shortcut)
+
+
+def arcade_checks():
+    assert app.merge_tiles([2,2,2,2])==([4,4,0,0],8)
+    assert app.merge_tiles([4,0,4,8])==([8,8,0,0],8)
+    board=[[2,2,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]]
+    assert app.move_tiles(board,'right')[0][0]==[0,0,0,4]
+    assert app.move_tiles(board,'down')[0][3]==[2,2,0,0]
+    assert not app.tiles_stuck(board)
+    assert app.tiles_stuck([[2,4,2,4],[4,2,4,2],[2,4,2,4],[4,2,4,2]])
+    assert app.game_cpu(['X','X','','O','','','','',''])==2
+    assert app.game_cpu(['O','O','','X','X','','','',''])==2
+    assert app.game_winner(['X','','','X','','','X','',''])=='X'
+    from types import SimpleNamespace
+    b=app.Browser(SimpleNamespace(no_zoom=True,fallback=False))
+    try:
+        for c,r in ((34,14),(80,24),(160,40)):
+            with patch.object(app,'size',return_value=(c,r)),patch.object(app,'event_key',side_effect=['down','q']),patch.object(app,'raw_ui',side_effect=lambda:contextlib.nullcontext()),contextlib.redirect_stdout(io.StringIO()) as out:
+                b.arcade()
+            assert 'GAMES ARCADE' in out.getvalue() and 'Tic-tac-toe' in out.getvalue()
+            for fn,keys,label in ((app.play_tiles,['left','r','q'],'2048'),(app.play_grid,['1','r','q'],'TIC-TAC-TOE')):
+                with patch.object(app,'size',return_value=(c,r)),patch.object(app,'event_key',side_effect=keys),patch.object(app,'raw_ui',side_effect=lambda:contextlib.nullcontext()),contextlib.redirect_stdout(io.StringIO()) as out:
+                    fn()
+                assert label in out.getvalue()
+    finally:b.close()
+check('offline arcade game rules, controls, restart and return navigation',arcade_checks)

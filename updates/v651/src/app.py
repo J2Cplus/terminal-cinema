@@ -871,6 +871,113 @@ def preview_dimensions(cols,rows):
     w=max(0,min(320,cols-4));h=max(0,min(100,rows-6,w*9//32))
     return min(w,h*32//9),h
 
+# Offline arcade engines. No extra packages or network requests.
+GAME_DIRECTIONS=('left','right','up','down')
+def merge_tiles(values):
+    remaining=[n for n in values if n];result=[];score=0
+    while remaining:
+        n=remaining.pop(0)
+        if remaining and remaining[0]==n:
+            remaining.pop(0);n*=2;score+=n
+        result.append(n)
+    return result+[0]*(4-len(result)),score
+
+def move_tiles(board,key):
+    result=[list(row) for row in board];score=0
+    for i in range(4):
+        coords=[(i,j) for j in range(4)] if key in ('left','right') else [(j,i) for j in range(4)]
+        if key in ('right','down'):coords.reverse()
+        merged,points=merge_tiles([board[y][x] for y,x in coords]);score+=points
+        for (y,x),value in zip(coords,merged):result[y][x]=value
+    return result,score
+
+def spawn_tile(board,rng):
+    empty=[(y,x) for y in range(4) for x in range(4) if not board[y][x]]
+    if empty:
+        y,x=rng.choice(empty);board[y][x]=2 if rng.random()<.9 else 4
+
+def tiles_stuck(board):
+    return all(move_tiles(board,key)[0]==board for key in GAME_DIRECTIONS)
+
+GAME_WINS=((0,1,2),(3,4,5),(6,7,8),(0,3,6),(1,4,7),(2,5,8),(0,4,8),(2,4,6))
+def game_winner(board):
+    for a,b,c in GAME_WINS:
+        if board[a] and board[a]==board[b]==board[c]:return board[a]
+    return 'draw' if all(board) else None
+
+def game_cpu(board):
+    # Pick a winning square, block a loss, then prefer center and corners.
+    empty=[i for i in (4,0,2,6,8,1,3,5,7) if not board[i]]
+    for mark in ('O','X'):
+        for i in empty:
+            trial=board[:];trial[i]=mark
+            if game_winner(trial)==mark:return i
+    return empty[0] if empty else None
+
+def arcade_header(screen,title,detail):
+    screen.put(1,3,'TERMINAL CINEMA  /  ARCADE',ACCENT+BOLD)
+    screen.put(3,3,title,WHITE+BOLD)
+    screen.put(4,3,detail,MUTED)
+    screen.rule(5)
+
+def play_tiles():
+    import random
+    rng=random.Random()
+    def reset():
+        board=[[0]*4 for _ in range(4)]
+        spawn_tile(board,rng);spawn_tile(board,rng)
+        return board,0
+    board,score=reset();best=0;last=None
+    palette={0:('\033[48;2;25;28;34m',MUTED),2:('\033[48;2;42;52;65m',WHITE),4:('\033[48;2;54;68;85m',WHITE),8:('\033[48;2;77;35;44m',WHITE),16:('\033[48;2;125;45;56m',WHITE),32:('\033[48;2;155;58;60m',WHITE),64:('\033[48;2;185;73;63m',WHITE)}
+    while True:
+        c,r=size();signature=(c,r,tuple(tuple(row) for row in board),score,best)
+        if signature!=last:
+            screen=Screen(c,r);arcade_header(screen,'2048','Merge matching numbers to reach 2048.')
+            if c>=34 and r>=15:
+                x=max(3,(c-27)//2);top=max(7,(r-8)//2)
+                for y,row in enumerate(board):
+                    for j,n in enumerate(row):
+                        bg,fg=palette.get(n,('\033[48;2;155;108;38m',WHITE))
+                        screen.put(top+y,x+j*7,str(n or '·').center(6),bg+fg+BOLD,6,True)
+                state='No moves left' if tiles_stuck(board) else '2048 reached!' if any(n>=2048 for row in board for n in row) else 'Arrow keys to merge'
+                screen.put(top+5,x,state,ACCENT if tiles_stuck(board) else MUTED)
+                screen.put(6,3,f'SCORE {score}  /  BEST {best}',WHITE+BOLD)
+            else:screen.put(7,3,'Enlarge terminal to play.',MUTED)
+            screen.put(r-1,3,'R Restart  ·  Q Back',WHITE);screen.draw();last=signature
+        with raw_ui():key=event_key(.2)
+        if key in ('q','esc'):return
+        if key=='r':board,score=reset()
+        elif key in GAME_DIRECTIONS and c>=34 and r>=15:
+            new,points=move_tiles(board,key)
+            if new!=board:
+                board=new;score+=points;best=max(score,best);spawn_tile(board,rng)
+
+def play_grid():
+    board=['']*9;last=None
+    while True:
+        c,r=size();winner=game_winner(board);signature=(c,r,tuple(board))
+        if signature!=last:
+            screen=Screen(c,r);arcade_header(screen,'TIC-TAC-TOE','You are X. Computer is O.')
+            if c>=30 and r>=14:
+                x=max(3,(c-17)//2);top=max(7,(r-6)//2)
+                for i,n in enumerate(board):
+                    style=ACCENT+BOLD if n=='X' else WHITE+BOLD if n=='O' else MUTED
+                    screen.put(top+i//3,x+(i%3)*6,(n or str(i+1)).center(5),PANEL+style,5,True)
+                status='You win!' if winner=='X' else 'Computer wins' if winner=='O' else 'Draw' if winner=='draw' else 'Choose a numbered square'
+                screen.put(top+4,x,status,ACCENT+BOLD if winner else INK)
+            else:screen.put(7,3,'Enlarge terminal to play.',MUTED)
+            screen.put(r-1,3,'1-9 Move  ·  R Restart  ·  Q Back',WHITE);screen.draw();last=signature
+        with raw_ui():key=event_key(.2)
+        if key in ('q','esc'):return
+        if key=='r':board=['']*9
+        elif key and key in '123456789' and not winner and c>=30 and r>=14:
+            i=int(key)-1
+            if not board[i]:
+                board[i]='X'
+                if not game_winner(board):
+                    j=game_cpu(board)
+                    if j is not None:board[j]='O'
+
 class PreviewPool:
     def __init__(self,cancel,workers=3):
         self.cancel=cancel;self.tasks=queue.Queue(36);self.threads=[]
@@ -961,6 +1068,31 @@ class Browser:
             else:
                 self.state['searches']=[s]+[v for v in self.state['searches'] if v!=s][:19];self.persist();self.go('Search','ytsearch60:'+s,s)
         except (ValueError,OSError) as e:self.notice=clip(str(e),150)
+    def arcade(self):
+        games=(('2048','Merge tiles and chase your high score','OFFLINE'),('Tic-tac-toe','Play against the computer','OFFLINE'),('Web games','Open your configured HTTPS link','EXTERNAL'))
+        selected=0;last=None
+        while True:
+            c,r=size();signature=(c,r,selected,self.notice)
+            if signature!=last:
+                screen=Screen(c,r);arcade_header(screen,'GAMES ARCADE','Choose a game. Native games need no browser.')
+                for i,(name,desc,label) in enumerate(games):
+                    y=7+i*(2 if r>=18 else 1);style=SELECT+WHITE+BOLD if i==selected else PANEL+INK+BOLD
+                    screen.put(y,3,('▸ ' if i==selected else '  ')+name,style,c-6,True)
+                    if c>=46:screen.put(y,c-width(label)-4,label,style)
+                    if r>=18:screen.put(y+1,3,'  '+desc,MUTED)
+                if self.notice:screen.put(r-3,3,self.notice,ACCENT,c-6)
+                screen.rule(r-2);screen.put(r-1,3,'↑↓ Choose  ·  Enter Play  ·  Q Back',WHITE);screen.draw();last=signature
+            with raw_ui():key=event_key(.2)
+            if key in ('q','esc'):break
+            if key in ('up','left'):selected=(selected-1)%len(games);self.notice=''
+            elif key in ('down','right'):selected=(selected+1)%len(games);self.notice=''
+            elif key in ('\r','\n'):
+                self.notice=''
+                if selected==0:play_tiles()
+                elif selected==1:play_grid()
+                else:self.open_website()
+                last=None
+        self.notice='';self.last_signature=None
     def open_website(self):
         # Local, user-configured link. Never fetch, interpret, or execute SVG
         # or HTML in the player, and never open it without a keypress.
@@ -985,7 +1117,7 @@ class Browser:
         clear()
         print(ACCENT+BOLD+'TERMINAL CINEMA / KEYBOARD GUIDE'+RESET)
         print("\n/ Search, URL or @channel   ? Help   Q Back\n"
-              "H Watch history   F Favorites   O Settings   W Website\n"
+              "H Watch history   F Favorites   O Settings   G Games\n"
               "Left/Right Select   Up/Down Page   Enter Play\n"
               "T Full thumbnail   S Save   C Channel   R Retry\n\n"
               "PLAYBACK\nSpace Pause   M Mute   9/0 Volume   Q Stop\n\n"
@@ -1101,7 +1233,7 @@ class Browser:
                 s.put(r-5,3,f'{len(self.state["history"])} watched',INK,18)
         if self.section=='Home':
             s.put(5,left,'Your terminal cinema',WHITE+BOLD)
-            actions=[('Search','Find videos and channels','/'),('History','Continue watching','H'),('Favorites','Open your saved videos','F'),('Settings','Playback and diagnostics','O'),('Website','Open your saved HTTPS link','W')]
+            actions=[('Search','Find videos and channels','/'),('History','Continue watching','H'),('Favorites','Open your saved videos','F'),('Settings','Playback and diagnostics','O'),('Games','Play offline or open web games','G')]
             available=c-left-2
             two=home_grid(c,r,left);compact=not two and r<29
             tile=(available-2)//2 if two else available
@@ -1217,13 +1349,13 @@ class Browser:
             if k=='f':self.go('Favorites');continue
             if k=='o':self.go('Settings');continue
             if self.section=='Home':
-                if k=='w':self.open_website()
+                if k=='g':self.arcade()
                 elif k in ('left','right','up','down'):
                     stride=2 if k in ('up','down') and home_grid(*size(),g[0]) else 1
                     self.home_selected=(self.home_selected+(-stride if k in ('left','up') else stride))%5
                 elif k in ('\n','\r'):
                     if self.home_selected==0:self.prompt()
-                    elif self.home_selected==4:self.open_website()
+                    elif self.home_selected==4:self.arcade()
                     else:self.go(('Home','History','Favorites','Settings')[self.home_selected])
                 elif k.isdigit() and 1<=int(k)<=min(5,len(self.state['searches'])):self.search(self.state['searches'][int(k)-1])
             elif self.section=='Settings':
