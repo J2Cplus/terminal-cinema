@@ -19,10 +19,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Provision Android SDK and command-line tools
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Build and verify Android companion
         run: |
           set -euo pipefail
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          command -v sdkmanager
+          sdkmanager --version
+          test -f "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms/android-35/android.jar"
+          test -x "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/35.0.0/aapt2"
           bash updates/v652/android/build.sh
       - name: Terminal regression and installer checks
         working-directory: updates/v652
