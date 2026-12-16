@@ -6,7 +6,8 @@
 - Advertisements are local, unpaid informational promotions. No partnership, endorsement or commercial sponsorship is implied. No advertising network, tracking or additional network requests are introduced.
 - Removed the previous artwork and double entendres, retired the hidden romance gallery, and refreshed the home screen text.
 - Wider responsive ad layout with consistent artwork alignment, persistent navigation controls and preparation status.
-- Existing playback, user library, updater and calibration logic remain unchanged.
+- Adaptive video grids, responsive Home navigation, clearer settings and preview screens, and row-local browser redraws.
+- Existing playback engine, user library, updater and calibration logic remain unchanged.
 
 ## Qualification
 

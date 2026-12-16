@@ -85,3 +85,25 @@ def community_ads():
             assert b.notice.startswith('Unknown command')
     finally:b.close()
 check('20 clean community spots, original ASCII icons, responsive layouts and retired Easter eggs',community_ads)
+
+
+def responsive_grid_and_rows():
+    for c in (34,48,80,100,112,150,180,320,330):
+        for r in (14,18,20,24,32,40,60,80):
+            left,columns,cw,top,groups,block,tw,th=app.grid_layout(c,r)
+            assert 1<=columns*groups<=9
+            assert left+columns*cw+2*(columns-1)<=c
+            assert top+(groups-1)*block+th+3<r-3,(c,r,groups,block,th)
+            if th:assert 0<tw<=cw-4
+    assert app.grid_layout(180,20)[1]==2
+    assert app.grid_layout(330,20)[1]==3
+    assert app.grid_layout(112,40)[1]==2
+    assert app.grid_layout(160,60)[4]>=2
+    screen=app.Screen(40,15)
+    screen.put(3,3,'old text',app.INK);screen.put(3,3,'new',app.ACCENT)
+    with contextlib.redirect_stdout(io.StringIO()) as out:screen.draw()
+    payload=out.getvalue()
+    assert '\x1b[2J' not in payload
+    assert payload.count('\x1b[2K')==15
+    assert payload.index('old text')<payload.index('new')
+check('responsive video grids, bounded card rows and row-local repaint',responsive_grid_and_rows)

@@ -22,6 +22,11 @@ jobs:
           python3 src/verify_v6.py src
           python3 ../v65/evidence/workflow/browser_unit.py src | tee browser-unit.jsonl
           python3 -c 'import json; rows=[json.loads(x) for x in open("browser-unit.jsonl") if x.startswith("{")]; assert len(rows)==13 and all(x["status"]=="pass" for x in rows)'
+      - name: Offline browser and playback PTY integration
+        run: |
+          cd updates/v66
+          python3 ../v65/browser_pty_v65.py src browser-pty
+          python3 -c 'import json; rows=json.load(open("browser-pty/browser-pty.json")); assert len(rows)==19 and all(x["status"]=="pass" for x in rows), rows'
       - name: Build installer without publishing
         run: |
           cd updates/v66
@@ -34,3 +39,4 @@ jobs:
           path: |
             updates/v66/dist/
             updates/v66/browser-unit.jsonl
+            updates/v66/browser-pty/

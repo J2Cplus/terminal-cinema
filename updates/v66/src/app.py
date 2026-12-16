@@ -831,31 +831,41 @@ def cinema_play(url,quality,force_fallback,locked,ad,no_zoom,full_buffer=True,so
 
 class Screen:
     def __init__(self,c=None,r=None):
-        self.c,self.r=(c,r) if c is not None else size();self.parts=[]
+        self.c,self.r=(c,r) if c is not None else size();self.parts={}
     def put(self,y,x,text,style='',n=None,fill=False):
         if not (1<=y<=self.r and 1<=x<self.c):return
         n=min(self.c-x,max(0,n if n is not None else self.c-x));s=pad(text,n) if fill else clip(text,n)
-        self.parts.append(at(y,x,style+s))
+        self.parts.setdefault(y,[]).append(at(y,x,style+s))
     def art(self,y,x,lines,w):
-        if x+w<=self.c:
+        if x>=1 and x+w<=self.c:
             for j,line in enumerate(lines):
-                if 1<=y+j<self.r:self.parts.append(at(y+j,x,line))
-    def rule(self,y,x=2,n=None):self.put(y,x,'─'*(n or self.c-3),RULE)
-    def draw(self):sys.stdout.write(RESET+'\033[2J\033[H'+''.join(self.parts));sys.stdout.flush()
+                if 1<=y+j<self.r:self.parts.setdefault(y+j,[]).append(at(y+j,x,line))
+    def rule(self,y,x=2,n=None):self.put(y,x,'─'*(max(0,self.c-3) if n is None else max(0,n)),RULE)
+    def draw(self):
+        # Replace each row in place in a single buffered write. Avoid clearing
+        # the entire display before redrawing, and erase stale longer labels.
+        out=[RESET]
+        for y in range(1,self.r+1):
+            out.extend((f'\033[{y};1H\033[2K',''.join(self.parts.get(y,()))))
+        out.append(RESET+'\033[H')
+        sys.stdout.write(''.join(out));sys.stdout.flush()
 
 def grid_layout(cols,rows):
     side=23 if cols>=150 else 0
     left=side+3 if side else 3;available=max(1,cols-left-2)
-    columns=3 if available>=300 else 2 if available>=138 else 1
+    columns=3 if available>=300 else 2 if available>=96 else 1
+    top=7;space=max(0,rows-3-top)
+    groups=min(3,max(1,space//18))
     cw=max(1,(available-2*(columns-1))//columns)
-    top=7;space=max(0,rows-4-top+1)
-    groups=1;block=space
-    tw=max(1,min(cw-4,320));th=max(0,min(100,tw*9//32,block-5))
+    block=max(1,space//groups)
+    tw=max(1,min(cw-4,320));th=max(0,min(100,tw*9//32,block-4))
     if th<3:
-        th=0;groups=max(1,min(6,space//4));block=max(1,space//groups);columns=1;cw=available;tw=0
+        th=0;groups=max(1,min(9,space//4));block=max(1,space//groups);columns=1;cw=available;tw=0
     else:tw=min(tw,max(1,th*32//9))
     return left,columns,cw,top,groups,block,tw,th
 
+def home_grid(cols,rows,left):
+    return rows>=23 and cols-left-2>=68
 
 def preview_dimensions(cols,rows):
     w=max(0,min(320,cols-4));h=max(0,min(100,rows-6,w*9//32))
@@ -966,7 +976,7 @@ class Browser:
         except (EOFError,KeyboardInterrupt):pass
         self.last_signature=None
     def prompt(self,initial=''):
-        clear();print(ACCENT+BOLD+'TERMINAL CINEMA'+RESET+'  /  SEARCH\n');print('Search videos, @channel, or paste a YouTube URL.');print(MUTED+'Local files work too. Enter an empty line to cancel.'+RESET+'\n')
+        clear();print(ACCENT+BOLD+'TERMINAL CINEMA'+RESET+'  /  SEARCH\n');print(WHITE+'Find something to watch'+RESET);print(MUTED+'Video title  ·  @channel  ·  YouTube URL  ·  Local file'+RESET);print(MUTED+'Enter an empty line to return.'+RESET+'\n')
         try:s=input('Search > ').strip()
         except (EOFError,KeyboardInterrupt):return
         self.search(s or initial)
@@ -975,7 +985,7 @@ class Browser:
         if not u:return
         if is_youtube(u):self.state['history']=dedup_add(self.state['history'],e);self.persist()
         sys.stdout.write(RESET+'\033[?1049l');sys.stdout.flush()
-        clear();print(ACCENT+BOLD+'NOW PLAYING'+RESET+'\n'+clean(e.get('title') or u));print(MUTED+'Space pause  ·  M mute  ·  Q return  ·  9/0 volume'+RESET,flush=True)
+        clear();print(ACCENT+BOLD+'TERMINAL CINEMA  /  NOW PLAYING'+RESET+'\n');print(WHITE+BOLD+clip(e.get('title') or u,max(1,size()[0]-2))+RESET);print(MUTED+'Adaptive HD  ·  Preparing playback'+RESET);print(MUTED+'Space pause  ·  M mute  ·  Q return  ·  9/0 volume'+RESET,flush=True)
         try:
             cinema_play(u,self.quality,self.args.fallback,self.locked,None,self.args.no_zoom,True,self.source_quality)
         except (OSError,ValueError) as exc:self.notice=clip(str(exc),150)
@@ -1037,12 +1047,12 @@ class Browser:
                 else:art=None
                 signature=(c,r,ready)
                 if signature!=drawn:
-                    screen=Screen(c,r);screen.put(1,3,'THUMBNAIL / FULL DETAIL',ACCENT+BOLD)
+                    screen=Screen(c,r);screen.put(1,3,'TERMINAL CINEMA  /  PREVIEW',ACCENT+BOLD)
                     screen.put(2,3,e.get('title') or 'Untitled',INK+BOLD)
                     if art:screen.art(3+max(0,(r-6-h)//2),max(1,(c-w)//2+1),art,w)
                     elif future is None:screen.put(4,3,'Enlarge the terminal to view the thumbnail.',MUTED)
                     else:screen.put(4,3,'Preview unavailable' if ready else 'Loading high-resolution thumbnail…',MUTED)
-                    screen.put(r-2,3,f'{w} × {h*2} color samples   ·   Full RGB   ·   Q / T / Esc Back',MUTED)
+                    screen.put(r-2,3,f'{w} × {h*2} color samples   ·   Full RGB',MUTED);screen.put(r-1,3,'Q / T / Esc Back',WHITE)
                     screen.draw();drawn=signature
                 with raw_ui():k=event_key(.2)
                 if k in ('q','esc','t','\r','\n'):
@@ -1052,73 +1062,118 @@ class Browser:
     def render(self,entries,loading,more,error,thumbs,g):
         s=Screen();c,r=s.c,s.r;left,columns,cw,top,groups,block,tw,th=g
         if c<34 or r<14:s.put(1,1,'Enlarge terminal. / search · Q exit');s.draw();return
-        s.put(1,3,'▶ TERMINAL CINEMA',ACCENT+BOLD,min(19,c-4));s.put(1,max(23,c-22),f'V{VERSION}  ·  ADAPTIVE HD',MUTED)
-        s.put(3,3,' /  Search videos, channels or URLs',INK+PANEL,c-6,True);s.rule(4)
+        s.put(1,3,'▶ TERMINAL CINEMA',ACCENT+BOLD,18)
+        version=f'V{VERSION}  ·  ADAPTIVE HD' if c>=54 else f'V{VERSION}'
+        s.put(1,c-width(version)-1,version,MUTED)
+        query=' /  Search videos, channels or URLs'
+        if self.section in ('Search','Channel') and self.label:query=' /  '+self.label
+        s.put(3,3,query,INK+PANEL,c-6,True);s.rule(4)
         if left>3:
-            s.put(5,3,'BROWSE',MUTED,18)
-            for i,name in enumerate(('Home','Search','History','Favorites','Settings')):s.put(7+i,3,('▸ ' if name==self.section else '  ')+name,(WHITE+BOLD+SELECT if name==self.section else INK+PANEL),18,True)
+            s.put(5,3,'LIBRARY',MUTED+BOLD,18)
+            for i,(name,shortcut) in enumerate((('Home',''),('Search','/'),('History','H'),('Favorites','F'),('Settings','O'))):
+                active=name==self.section or name=='Search' and self.section=='Channel'
+                s.put(7+i,3,('▸ ' if active else '  ')+name,WHITE+BOLD+SELECT if active else INK+PANEL,18,True)
+                if shortcut:s.put(7+i,19,shortcut,WHITE+SELECT if active else MUTED+PANEL,1)
             for y in range(5,r-3):s.put(y,left-2,'│',RULE)
             if r>=21:
-                s.put(r-7,3,'LOCAL LIBRARY',MUTED,18);s.put(r-6,3,f'{len(self.state["favorites"])} saved',INK,18);s.put(r-5,3,f'{len(self.state["history"])} watched',INK,18)
+                s.put(r-7,3,'ON THIS DEVICE',MUTED,18)
+                s.put(r-6,3,f'{len(self.state["favorites"])} saved',INK,18)
+                s.put(r-5,3,f'{len(self.state["history"])} watched',INK,18)
         if self.section=='Home':
-            s.put(6,left,'Your terminal cinema',INK+BOLD)
-            actions=[('Search','Find a video or explore a channel'),('History','Pick up where you left off'),('Favorites','Your private collection'),('Settings','Tune playback and inspect diagnostics')]
-            compact=r<23
-            available=c-left-2
-            two=available>=68 and not compact
-            tile=(available-2)//2 if two else available
+            s.put(6,left,'Your terminal cinema',WHITE+BOLD)
+            actions=[('Search','Find videos and channels','/'),('History','Continue watching','H'),('Favorites','Open your saved videos','F'),('Settings','Playback and diagnostics','O')]
+            compact=r<23;available=c-left-2
+            two=home_grid(c,r,left);tile=(available-2)//2 if two else available
             y=8 if not compact else 7
-            for i,(name,desc) in enumerate(actions):
+            for i,(name,desc,shortcut) in enumerate(actions):
                 x=left+(i%2)*(tile+2) if two else left
                 yy=y+(i//2)*4 if two else y+i*(1 if compact else 3)
                 active=i==self.home_selected
                 style=SELECT+WHITE+BOLD if active else PANEL+INK+BOLD
                 count=f'  {len(self.state["history"])}' if name=='History' else f'  {len(self.state["favorites"])}' if name=='Favorites' else ''
                 s.put(yy,x,('▸ ' if active else '  ')+name+count,style,tile,True)
+                s.put(yy,x+tile-3,shortcut,style,1)
                 if not compact:s.put(yy+1,x,'  '+desc,PANEL+MUTED,tile,True)
             y+=8 if two else 4*(1 if compact else 3)
             if y+1<r-4 and self.state['searches']:
                 s.put(y,left,'RECENT SEARCHES',ACCENT+BOLD)
                 for i,q in enumerate(self.state['searches'][:min(5,max(0,r-y-5))]):s.put(y+1+i,left,f'{i+1}  {q}',INK)
             elif y+2<r-4:
-                s.put(y,left,'THE SCREEN IS YOURS.',MUTED+BOLD)
+                s.put(y,left,'READY TO WATCH',MUTED+BOLD)
                 s.put(y+1,left,'Search, watch and save videos in one place.',MUTED)
         elif self.section=='Settings':
             s.put(5,left,'ADAPTIVE HD',ACCENT+BOLD)
-            s.put(6,left,'One automatic profile · always enabled',INK+BOLD)
-            s.put(8,left,f'  SOURCE  1080p   ·   TARGET  {prerender_v59.profile_fps(APP)} FPS',PANEL+INK,c-left-2,True)
-            s.put(9,left,'  BUFFER  Rolling local cache · 15s target',PANEL+INK,c-left-2,True)
-            s.put(10,left,'  DETAIL  Adaptive density and color precision',PANEL+INK,c-left-2,True)
-            s.put(11,left,'A  Advertisement gallery   D  Playback diagnostics',MUTED)
-            if r>=19:
-                s.put(13,left,f'Learned display target: {prerender_v59.profile_columns(APP)} columns',MUTED)
-                s.put(15,left,'Calibrated automatically · YouTube --benchmark to retest',INK)
-            s.rule(r-2);s.put(r-1,3,'A Ads   D Diagnostics   Q Back',MUTED,c-5);s.draw();return
+            s.put(6,left,'One automatic profile · always enabled',WHITE+BOLD)
+            profile=prerender_v59.benchmark_profile(APP)
+            metrics=[
+                ('SOURCE','1080p input'),
+                ('TARGET',f'{prerender_v59.profile_fps(APP)} FPS'),
+                ('DETAIL',f'{prerender_v59.profile_columns(APP)} columns'),
+                ('BUFFER',f'{prerender_v59.START}s startup target'),
+                ('CALIBRATION',('Stable candidate' if profile['stable'] else 'Conservative') if profile else 'Not calibrated'),
+            ]
+            available=c-left-2
+            # On short screens show a single compact line rather than overlap.
+            if r<19:
+                for y,(label,value) in enumerate(metrics[:max(0,r-11)],8):
+                    s.put(y,left,f' {label:<12} {value}',PANEL+INK,available,True)
+            else:
+                two=available>=64;tile=(available-2)//2 if two else available
+                for i,(label,value) in enumerate(metrics):
+                    x=left+(i%2)*(tile+2) if two else left
+                    y=8+i//2*2 if two else 8+i
+                    s.put(y,x,f' {label:<12} {value}',PANEL+INK,tile,True)
+                y=15
+                if profile and y<r-4:
+                    s.put(y,left,f'Completed writes: {profile["writes"]:.1f} FPS · Pre-render: {profile["prep_fps"]:.1f} FPS',INK)
+                    y+=1
+                    if y<r-3:s.put(y,left,'Terminal writes are not physical screen refresh.',MUTED)
+                    y+=1
+                if y<r-3:s.put(y,left,'YouTube --benchmark   Recalibrate',MUTED)
+            s.rule(r-2);s.put(r-1,3,'A Ad gallery   D Diagnostics   Q Back',WHITE,c-5);s.draw();return
         else:
-            title=self.label or self.section;s.put(5,left,title,INK+BOLD,max(1,c-left-17));s.put(5,max(left+1,c-15),f'PAGE {self.page+1:02}'+(' +' if more else ''),MUTED)
-            if loading:s.put(9,left,'Fetching results…',ACCENT+BOLD);s.put(11,left,'You can press Q to go back.',MUTED)
-            elif error:s.put(9,left,'Could not load results',ACCENT+BOLD);s.put(11,left,error,MUTED);s.put(13,left,'R retry · Q back',INK)
-            elif not entries:s.put(9,left,'No videos here yet.',INK);s.put(11,left,'Search with / or go back with Q.',MUTED)
-            for i,e in enumerate(entries):
+            title=self.label or self.section
+            page=f'PAGE {self.page+1:02}'+(' +' if more else '')
+            s.put(5,left,title,WHITE+BOLD,max(1,c-left-width(page)-4))
+            s.put(5,c-width(page)-1,page,MUTED)
+            if loading:
+                s.put(8,left,'Fetching results…',ACCENT+BOLD);s.put(10,left,'Q  Return to previous screen',MUTED)
+            elif error:
+                s.put(8,left,'Could not load results',ACCENT+BOLD)
+                for i,line in enumerate(wrap(error,c-left-2,max(1,min(3,r-12)))):s.put(9+i,left,line,MUTED)
+                s.put(min(r-4,12),left,'R retry · Q back',INK)
+            elif not entries:
+                s.put(8,left,'No videos here yet.',WHITE+BOLD);s.put(10,left,'Search with / or go back with Q.',MUTED)
+            saved_keys={entry_key(a) for a in self.state['favorites']}
+            for i,e in enumerate(entries[:columns*groups]):
                 x=left+(i%columns)*(cw+2);y=top+(i//columns)*block;active=i==self.selected
                 st=SELECT+WHITE if active else PANEL+INK
-                saved=any(entry_key(a)==entry_key(e) for a in self.state['favorites'])
-                s.put(y,x,f'{"▶" if active else " "} {i+1}   {duration(e.get("duration"))}'+('   ♥' if saved else ''),st+BOLD,cw,True)
+                saved=entry_key(e) in saved_keys
+                tag=f'{"▶" if active else " "} {i+1}'+('  SAVED' if saved else '')
+                s.put(y,x,tag,st+BOLD,cw,True)
+                dur=duration(e.get('duration'))
+                if width(dur)+width(tag)+3<cw:s.put(y,x+cw-width(dur)-1,dur,st,width(dur))
                 if th:
-                    art=thumbs[i]
+                    art=thumbs[i] if i<len(thumbs) else None
+                    for j in range(th):s.put(y+1+j,x,'',PANEL,cw,True)
                     if art:s.art(y+1,x+(cw-tw)//2,art,tw)
-                    else:
-                        for j in range(th):s.put(y+1+j,x,'Loading preview…' if j==th//2 and art is None else 'Preview unavailable' if j==th//2 else '',PANEL+MUTED,cw,True)
+                    else:s.put(y+1+th//2,x+1,'Loading preview…' if art is None else 'Preview unavailable',PANEL+MUTED,cw-2)
                 title_lines=wrap(e.get('title') or 'Untitled',max(1,cw-2),2)
                 for j in range(2):s.put(y+th+1+j,x,' '+(title_lines[j] if j<len(title_lines) else ''),st+BOLD,cw,True)
-                meta=e.get('channel') or e.get('uploader') or 'YouTube';views=fmt_views(e.get('view_count'));s.put(y+th+3,x,' '+meta+(' · '+views if views else ''),PANEL+MUTED,cw,True)
+                meta=e.get('channel') or e.get('uploader') or 'YouTube';views=fmt_views(e.get('view_count'))
+                s.put(y+th+3,x,' '+meta+(' · '+views if views else ''),PANEL+MUTED,cw,True)
             if entries:
-                e=entries[min(max(0,self.selected),len(entries)-1)];s.put(r-3,left,'Selected: '+str(e.get('title') or 'Untitled'),SELECT+WHITE+BOLD,c-left-2,True)
+                e=entries[min(max(0,self.selected),len(entries)-1)]
+                s.put(r-3,left,'Selected: '+str(e.get('title') or 'Untitled'),SELECT+WHITE+BOLD,c-left-2,True)
         s.rule(r-2)
         if self.notice:s.put(r-3,left,self.notice,ACCENT,c-left-2,True)
-        footer={'Home':'↑↓ Select   Enter Open   / Search   H History   F Favorites   O Settings   ? Help   Q Quit','Settings':'A Ads   D Diagnostics   Q Back'}.get(self.section,'←→ Select   ↑↓ Pages   Enter Play   T Full thumbnail   S Save   C Channel   / Search   Q Back')
-        if c<85:footer={'Home':'↑↓ Choose  Enter Open  / Search  ? Help  Q Exit','Settings':'A Ads  D Diagnostics  Q Back'}.get(self.section,'←→ Choose  Enter Play  S Save  / Search  ? Help  Q Back')
-        s.put(r-1,3,footer,MUTED,c-5);s.draw()
+        if self.section=='Home':
+            footer='↑↓←→ Choose   Enter Open   / Search   H History   F Favorites   O Settings   ? Help   Q Quit'
+            compact_footer='↑↓ Choose  Enter  /  ?  Q'
+        else:
+            footer='←→ Select   ↑↓ Pages   Enter Play   T Preview   S Save   C Channel   / Search   ? Help   Q Back'
+            compact_footer='←→ Select  Enter  /  ?  Q'
+        s.put(r-1,3,footer if width(footer)<=c-5 else compact_footer,WHITE,c-5);s.draw()
     def run(self,initial=''):
         if initial:self.search(initial)
         prior_count=None
@@ -1141,8 +1196,9 @@ class Browser:
             if k=='f':self.go('Favorites');continue
             if k=='o':self.go('Settings');continue
             if self.section=='Home':
-                if k=='up':self.home_selected=(self.home_selected-1)%4
-                elif k=='down':self.home_selected=(self.home_selected+1)%4
+                if k in ('left','right','up','down'):
+                    stride=2 if k in ('up','down') and home_grid(*size(),g[0]) else 1
+                    self.home_selected=(self.home_selected+(-stride if k in ('left','up') else stride))%4
                 elif k in ('\n','\r'):
                     if self.home_selected==0:self.prompt()
                     else:self.go(('Home','History','Favorites','Settings')[self.home_selected])
