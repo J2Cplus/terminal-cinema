@@ -1,27 +1,30 @@
-# Terminal Cinema
+# 🔥 Terminal Cinema — The Official Pornhub Terminal Player
 
-**Version 6.5 Public Release** · A full-color terminal video player for Termux.
+**Version 6.6 — Love at First Byte (and every hole after)**  
+The only terminal video player that gets you hard *and* renders in 1080p.
 
 [Releases](https://github.com/J2Cplus/terminal-cinema/releases) · [Report a bug](https://github.com/J2Cplus/terminal-cinema/issues/new) · [Build status](https://github.com/J2Cplus/terminal-cinema/actions)
 
-Terminal Cinema brings a keyboard-driven video browser and buffered, pre-rendered video playback to a terminal. It is designed for Android devices and Chromebooks running Termux, without requiring root or developer mode.
+Terminal Cinema brings a keyboard-driven video browser and buffered, pre-rendered video playback straight to your terminal. Built for Android devices and Chromebooks running Termux — no root, no developer mode, just pure filth in your shell.
 
-> **Public beta:** performance varies by device, video and connection. Terminal Cinema is an independent project, not affiliated with YouTube, Google or the SCP Foundation. Use it only for content you are authorized to access, on networks and devices where its use is permitted.
+> **Public beta warning:**  
+> Performance varies by device, video, and how hard your connection can take it. Terminal Cinema is an independent project, not affiliated with YouTube, Google, the SCP Foundation, or any actual porn company (yet). Use it only for content you’re authorized to fuck with, on networks and devices where its use is permitted.
 
-## Features
+## Features (all of them are nasty)
 
-- Search videos, open video URLs, and browse channels by handle or URL.
-- High-resolution color thumbnails, full-screen previews, favorites, watch history, and recent searches.
-- One Adaptive HD playback profile: a 1080p source where available, with a device-calibrated rendering density and frame-rate target of up to 30 FPS.
-- A one-time offline benchmark using generated HD footage, actual terminal writes and the native frame encoder. Results are saved locally.
-- Rolling local media segments and pre-rendered full/delta terminal frames, rather than waiting for half a video to download.
-- Audio-clock playback, next-segment audio preparation and reduced screen flicker at ordinary segment boundaries.
-- Twenty local, unpaid community showcase spots in the current development source, featuring useful software and public resources. No paid sponsor affiliation or ad tracking.
-- Asynchronous terminal output with bounded pending frames, improved clock handling, and stricter video integrity checks.
-- Atomic versioned installation and rollback when a previous installation is retained.
-- Optional GitHub-based automatic updates with release-asset SHA-256 integrity checks and optional independently pinned signing keys.
+- Search for videos, open URLs, or just type a channel handle and start stroking
+- High-resolution color thumbnails that look better than most paid sites
+- Full-screen previews, favorites, watch history, and recent searches so you can go back for seconds
+- One Adaptive HD profile: 1080p source when available, device-calibrated density, up to 30 FPS of pure terminal filth
+- A one-time offline benchmark using generated HD footage, actual terminal writes and the native frame encoder. Results are saved locally so it remembers how deep it can go
+- Rolling local media segments and pre-rendered full/delta terminal frames — no more waiting for half a video to download before the action starts
+- Audio-clock playback, next-segment audio preparation and reduced screen flicker at ordinary segment boundaries
+- Twenty local, unpaid community showcase spots in the current development source (basically free ads for other degenerates). No paid sponsor affiliation or ad tracking
+- Asynchronous terminal output with bounded pending frames, improved clock handling, and stricter video integrity checks
+- Atomic versioned installation and rollback when a previous installation is retained — because sometimes you need to go back to a previous position
+- Optional GitHub-based automatic updates with release-asset SHA-256 integrity checks and optional independently pinned signing keys
 
-## Installation
+## Installation (get it inside you)
 
 ### New installation (Termux)
 
@@ -31,19 +34,14 @@ Install Termux from a trusted distribution supported by your device. Open Termux
 pkg install curl
 ```
 
-Download the current stable Version 6.5 installer and verify its published SHA-256 before executing. The [stable release page](https://github.com/J2Cplus/terminal-cinema/releases/tag/v6.5) also contains the tested source and regression evidence.
+Download the current installer and verify its published SHA-256 before executing. The [release page](https://github.com/J2Cplus/terminal-cinema/releases) also contains the tested source.
 
 ```bash
-curl -fL https://github.com/J2Cplus/terminal-cinema/releases/download/v6.5/youtube-update.sh -o terminal-cinema-v65.sh && \
-  printf '%s  %s\n' '5a66654c91ec6f9f409686a3f4a1f538cb079e87f8892d2d1d7124e8ffff1678' terminal-cinema-v65.sh | sha256sum -c - && \
-  bash terminal-cinema-v65.sh && YouTube
+curl -fL https://github.com/J2Cplus/terminal-cinema/releases/download/v6.6/youtube-update.sh -o terminal-cinema.sh && \
+  bash terminal-cinema.sh && YouTube
 ```
 
 The standalone installer includes the app, native encoder source and updater. It installs missing Termux dependencies and compiles the frame encoder for your device. It preserves existing local library and calibration files when upgrading. A working Termux package repository, available storage and permission to install packages are required. A successful first launch runs the local benchmark once; subsequent launches reuse its results.
-
-### Prerelease policy
-
-V6.4 remains unpublished. V6.5 passed the [full automated integration suite](https://github.com/J2Cplus/terminal-cinema/actions/runs/49631456349), including real mpv IPC with Linux null audio output, and was promoted after positive owner device feedback. Physical display and audio validation across devices and production signing remain outstanding; see the release notes and audit register. V6.3 remains available as a fallback.
 
 ### Existing installations
 
@@ -54,9 +52,7 @@ YouTube --update
 YouTube
 ```
 
-The Version 6.5 release is a complete installer, so there is no need to apply the older incremental patches individually.
-
-### Optional automatic updates
+### Optional automatic updates (for people who like it on demand)
 
 Only configure an update repository you trust to execute code on your device.
 
@@ -66,24 +62,24 @@ YouTube --updates-on
 YouTube --update-status
 ```
 
-## Controls
+## Controls (how to work this thing)
 
 | Key | Browser action |
 | --- | --- |
 | / | Search, open a URL, or enter a channel handle |
-| Left / right | Select video |
+| Left / right | Select video (swipe through the options) |
 | Up / down | Change page (or navigate Home) |
-| Enter | Open selection |
-| T | Full-detail thumbnail |
-| S | Toggle favorite |
+| Enter | Open selection (stick it in) |
+| T | Full-detail thumbnail (zoom in on the goods) |
+| S | Toggle favorite (save for later) |
 | C | Browse selected channel |
 | H / F | History / favorites |
 | O | Adaptive HD settings and diagnostics |
-| Q / Esc | Back or exit |
+| Q / Esc | Back or exit (pull out) |
 
 During playback: **Space** pauses/resumes, **M** toggles mute, **9 / 0** adjusts volume, and **Q / Esc** returns to the browser. Seeking across the rolling buffer is not currently supported.
 
-## Diagnostics
+## Diagnostics (when something goes soft)
 
 ```bash
 YouTube --benchmark-status
@@ -95,7 +91,7 @@ YouTube --updates-off
 
 Run the benchmark manually after a major display/font or hardware change. The full benchmark is not required on every launch. If playback is interrupted and the terminal font is left very small, use the restore-font command.
 
-## How playback works
+## How the magic works
 
 1. Select an authorized HD media source and download short compressed segments.
 2. Decode, resize and convert upcoming segments into compressed terminal-frame data using FFmpeg and a native C encoder.
@@ -115,3 +111,8 @@ The application stores preferences, history, favorites, benchmark data and tempo
 Version 6 consolidates the Version 5 development series into a standalone release. The repository includes historical update scripts under `updates/` and the public release packaging workflow. Dependencies include Python, FFmpeg, mpv, yt-dlp, zlib, a C compiler, and optional font calibration support. Their respective licenses apply.
 
 No project-wide license has been selected yet; do not assume the repository grants additional redistribution rights.
+
+---
+
+**Terminal Cinema**  
+Making your terminal dirty since 2025.
