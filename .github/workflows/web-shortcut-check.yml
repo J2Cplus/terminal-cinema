@@ -1,0 +1,27 @@
+name: Website shortcut checks
+on:
+  push:
+    branches: [web-shortcut]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg mpv gcc zlib1g-dev python3-numpy
+      - name: Regression tests and installer build
+        working-directory: updates/v651
+        run: |
+          set -euo pipefail
+          python3 -m py_compile src/*.py test-development.py
+          cc -O3 -std=c11 src/encoder.c -lz -o src/prerender-v57
+          python3 test-development.py
+          python3 src/verify_v6.py src
+          python3 build-local.py
+          bash dist/youtube-update.sh --verify-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-shortcut-test-installer
+          path: updates/v651/dist/

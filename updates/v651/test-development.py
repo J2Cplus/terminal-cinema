@@ -107,3 +107,27 @@ def responsive_grid_and_rows():
     assert payload.count('\x1b[2K')==15
     assert payload.index('old text')<payload.index('new')
 check('responsive video grids, bounded card rows and row-local repaint',responsive_grid_and_rows)
+
+def website_shortcut():
+    from types import SimpleNamespace
+    b=app.Browser(SimpleNamespace(no_zoom=True,fallback=False))
+    try:
+        with tempfile.TemporaryDirectory() as d,patch.object(app,'APP',Path(d)),patch.object(app.shutil,'which',return_value='/fixture/termux-open-url'),patch.object(app.subprocess,'run') as run:
+            b.open_website()
+            assert 'Configure' in b.notice
+            run.assert_not_called()
+            config=Path(d)/'web-shortcut.txt'
+            for value in ('javascript:alert(1)','file:///tmp/test.svg','https://user:pass@example.org/','https://example.org/\nsecond'):
+                config.write_text(value);b.open_website();run.assert_not_called()
+            config.write_text('https://example.org/index.svg?r=s')
+            b.open_website()
+            assert run.call_args.args[0]==['/fixture/termux-open-url','https://example.org/index.svg?r=s']
+            assert run.call_args.kwargs.get('shell',False) is False
+            assert 'opened' in b.notice
+            for c,r in ((34,14),(48,18),(80,23),(160,40)):
+                b.section='Home';b.home_selected=4;b.notice=''
+                with patch.object(app,'size',return_value=(c,r)),contextlib.redirect_stdout(io.StringIO()) as out:
+                    b.render([],False,False,None,[],app.grid_layout(c,r))
+                assert 'Website' in out.getvalue()
+    finally:b.close()
+check('local website shortcut, explicit external launch and safe URL handling',website_shortcut)

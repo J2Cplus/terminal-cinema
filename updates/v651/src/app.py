@@ -961,11 +961,31 @@ class Browser:
             else:
                 self.state['searches']=[s]+[v for v in self.state['searches'] if v!=s][:19];self.persist();self.go('Search','ytsearch60:'+s,s)
         except (ValueError,OSError) as e:self.notice=clip(str(e),150)
+    def open_website(self):
+        # Local, user-configured link. Never fetch, interpret, or execute SVG
+        # or HTML in the player, and never open it without a keypress.
+        try:
+            with (APP/'web-shortcut.txt').open(encoding='utf-8') as f:
+                url=f.read(2049).strip()
+            if not url or len(url)>2048 or any(ch.isspace() or ord(ch)<32 or ord(ch)==127 for ch in url):
+                raise ValueError('Invalid website shortcut.')
+            parsed=urlparse(url)
+            if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError('Website shortcut must be an HTTPS URL without credentials.')
+            opener=shutil.which('termux-open-url')
+            if not opener:raise ValueError('Website shortcut requires Termux and an Android browser.')
+            subprocess.run([opener,url],check=True,timeout=8,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            self.notice='Website opened in your browser.'
+        except FileNotFoundError:
+            self.notice='Configure your link in web-shortcut.txt first.'
+        except (ValueError,OSError,subprocess.SubprocessError) as e:
+            self.notice=clip(str(e),150)
+        self.last_signature=None
     def show_help(self):
         clear()
         print(ACCENT+BOLD+'TERMINAL CINEMA / KEYBOARD GUIDE'+RESET)
         print("\n/ Search, URL or @channel   ? Help   Q Back\n"
-              "H Watch history   F Favorites   O Settings\n"
+              "H Watch history   F Favorites   O Settings   W Website\n"
               "Left/Right Select   Up/Down Page   Enter Play\n"
               "T Full thumbnail   S Save   C Channel   R Retry\n\n"
               "PLAYBACK\nSpace Pause   M Mute   9/0 Volume   Q Stop\n\n"
@@ -1080,11 +1100,12 @@ class Browser:
                 s.put(r-6,3,f'{len(self.state["favorites"])} saved',INK,18)
                 s.put(r-5,3,f'{len(self.state["history"])} watched',INK,18)
         if self.section=='Home':
-            s.put(6,left,'Your terminal cinema',WHITE+BOLD)
-            actions=[('Search','Find videos and channels','/'),('History','Continue watching','H'),('Favorites','Open your saved videos','F'),('Settings','Playback and diagnostics','O')]
-            compact=r<23;available=c-left-2
-            two=home_grid(c,r,left);tile=(available-2)//2 if two else available
-            y=8 if not compact else 7
+            s.put(5,left,'Your terminal cinema',WHITE+BOLD)
+            actions=[('Search','Find videos and channels','/'),('History','Continue watching','H'),('Favorites','Open your saved videos','F'),('Settings','Playback and diagnostics','O'),('Website','Open your saved HTTPS link','W')]
+            available=c-left-2
+            two=home_grid(c,r,left);compact=not two and r<29
+            tile=(available-2)//2 if two else available
+            y=8 if not compact else 6
             for i,(name,desc,shortcut) in enumerate(actions):
                 x=left+(i%2)*(tile+2) if two else left
                 yy=y+(i//2)*4 if two else y+i*(1 if compact else 3)
@@ -1094,7 +1115,7 @@ class Browser:
                 s.put(yy,x,('▸ ' if active else '  ')+name+count,style,tile,True)
                 s.put(yy,x+tile-3,shortcut,style,1)
                 if not compact:s.put(yy+1,x,'  '+desc,PANEL+MUTED,tile,True)
-            y+=8 if two else 4*(1 if compact else 3)
+            y+=12 if two else len(actions)*(1 if compact else 3)
             if y+1<r-4 and self.state['searches']:
                 s.put(y,left,'RECENT SEARCHES',ACCENT+BOLD)
                 for i,q in enumerate(self.state['searches'][:min(5,max(0,r-y-5))]):s.put(y+1+i,left,f'{i+1}  {q}',INK)
@@ -1168,7 +1189,7 @@ class Browser:
         s.rule(r-2)
         if self.notice:s.put(r-3,left,self.notice,ACCENT,c-left-2,True)
         if self.section=='Home':
-            footer='↑↓←→ Choose   Enter Open   / Search   H History   F Favorites   O Settings   ? Help   Q Quit'
+            footer='↑↓←→ Choose   Enter Open   / Search   H History   F Favorites   O Settings   W Website   ? Help   Q Quit'
             compact_footer='↑↓ Choose  Enter  /  ?  Q'
         else:
             footer='←→ Select   ↑↓ Pages   Enter Play   T Preview   S Save   C Channel   / Search   ? Help   Q Back'
@@ -1196,11 +1217,13 @@ class Browser:
             if k=='f':self.go('Favorites');continue
             if k=='o':self.go('Settings');continue
             if self.section=='Home':
-                if k in ('left','right','up','down'):
+                if k=='w':self.open_website()
+                elif k in ('left','right','up','down'):
                     stride=2 if k in ('up','down') and home_grid(*size(),g[0]) else 1
-                    self.home_selected=(self.home_selected+(-stride if k in ('left','up') else stride))%4
+                    self.home_selected=(self.home_selected+(-stride if k in ('left','up') else stride))%5
                 elif k in ('\n','\r'):
                     if self.home_selected==0:self.prompt()
+                    elif self.home_selected==4:self.open_website()
                     else:self.go(('Home','History','Favorites','Settings')[self.home_selected])
                 elif k.isdigit() and 1<=int(k)<=min(5,len(self.state['searches'])):self.search(self.state['searches'][int(k)-1])
             elif self.section=='Settings':
