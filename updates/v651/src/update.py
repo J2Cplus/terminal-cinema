@@ -124,7 +124,7 @@ def get_asset(release,repo,tag,name,limit):
 
 def verify_signed_manifest(release,repo,tag,installer_digest,installer_size):
     pin=APP/'release-public-key.pem'
-    if not pin.exists():return False
+    if not pin.exists():raise ValueError('Updates require an independently trusted pinned release key. Use a verified manual installation until one is available.')
     if not pin.is_file() or pin.is_symlink() or not 0<pin.stat().st_size<=16384:raise ValueError('Invalid pinned release key')
     if not shutil.which('openssl'):raise ValueError('OpenSSL required for pinned signature verification')
     manifest=get_asset(release,repo,tag,MANIFEST,65536)
@@ -207,8 +207,9 @@ def check(force=False):
             if force:print(f'YouTube {current} is up to date.')
             return
         tag,url,digest,size=asset
-        signed=verify_signed_manifest(release,repo,tag,digest,size)
-        if signed:print('Verified independently pinned release signature.',flush=True)
+        if not verify_signed_manifest(release,repo,tag,digest,size):
+            raise ValueError('Release signature verification is mandatory.')
+        print('Verified independently pinned release signature.',flush=True)
         print(f'YouTube: downloading {tag} from {repo}...',flush=True)
         data=read_url(url,MAX,15)
         if len(data)!=size or hashlib.sha256(data).hexdigest()!=digest: raise ValueError('Update integrity verification failed.')
@@ -267,7 +268,7 @@ def main():
                 c['enabled']=True;c['checked']=0;c['attempted']=0;save(c)
             print('Automatic checks enabled.');return
         if args==['--update-status']:
-            c=load();print('Installed:',installed());print('Repository:',c.get('repo','not configured'));print('Automatic:', 'on' if c.get('enabled') else 'off');print('Release signature:', 'pinned / required' if (APP/'release-public-key.pem').exists() else 'not pinned');print('Rollback hold:', 'active' if rollback_target() is not None else 'off');return
+            c=load();print('Installed:',installed());print('Repository:',c.get('repo','not configured'));print('Automatic:', 'on' if c.get('enabled') else 'off');print('Release signature:', 'pinned / required' if (APP/'release-public-key.pem').exists() else 'not pinned / updates blocked');print('Rollback hold:', 'active' if rollback_target() is not None else 'off');return
         if args==['--update']:
             check(True);return
         if not args or not args[0].startswith('--'):

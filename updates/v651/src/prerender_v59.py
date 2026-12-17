@@ -981,7 +981,7 @@ def run(g,url,quality,force_fallback,locked,ad,no_zoom,full_buffer=True,source='
                         try:
                             with (folder/'pipeline.log').open('rb') as raw:
                                 raw.seek(max(0,raw.seek(0,2)-262144));content=raw.read().decode(errors='replace')
-                            log.write_text(re.sub(r'(?im)^(.*(?:authorization|cookie|proxy-authorization)\s*:\s*).*$','[redacted credential header]',re.sub(r'https?://[^\s\"\']+','[redacted media URL]',content)))
+                            log.write_text(g['redact_log'](content))
                         except OSError:pass
                         if not no_zoom and .8*goal<=cols<=1.2*goal:save_profile(app,goal,pipe.observations,pipe.demand)
             finally:g['preferred_columns']=old_pref
