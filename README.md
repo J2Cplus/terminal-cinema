@@ -19,7 +19,7 @@ Terminal Cinema brings a keyboard-driven video browser and buffered, pre-rendere
 - Twenty local, unpaid community showcase spots in the V6.5.1 source, featuring useful software and public resources. No paid sponsor affiliation or ad tracking.
 - Asynchronous terminal output with bounded pending frames, improved clock handling, and stricter video integrity checks.
 - Atomic versioned installation and rollback when a previous installation is retained.
-- Optional GitHub-based automatic updates with release-asset SHA-256 integrity checks and optional independently pinned signing keys.
+- Optional GitHub-based automatic updates with release-asset SHA-256 integrity checks. The proposed security-hardened source requires an independently pinned signing key before installing a newer release.
 
 ## Installation
 
@@ -60,7 +60,7 @@ The Version 6.5 release is a complete installer, so there is no need to apply th
 
 ### Optional automatic updates
 
-Only configure an update repository you trust to execute code on your device.
+Only configure an update repository you trust to execute code on your device. The security-hardened updater requires a separately authenticated public key and a signed release manifest. Until a trusted key and signed release are published, install verified releases manually. Previously published installers retain their original behavior. See [the security maintenance guide](SECURITY.md).
 
 ```bash
 YouTube --update-repo J2Cplus/terminal-cinema
