@@ -1,0 +1,58 @@
+name: Security hardening checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 8 * * 1'
+permissions:
+  contents: read
+jobs:
+  safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev python3-venv
+      - name: Check Python and native encoder
+        working-directory: updates/v651
+        run: |
+          python3 -m py_compile src/*.py security-checks.py sign-release.py
+          clang -O1 -g -std=c11 -fsanitize=address,undefined -fno-sanitize-recover=all src/encoder.c -lz -o /tmp/cinema-encoder
+          python3 security-checks.py /tmp/cinema-encoder
+          python3 test-development.py
+      - name: Inventory and audit reference Python dependencies
+        run: |
+          python3 -m venv /tmp/cinema-deps
+          /tmp/cinema-deps/bin/pip install yt-dlp fonttools
+          /tmp/cinema-deps/bin/pip freeze > python-dependencies.txt
+          dpkg-query -W -f='${Package} ${Version}\n' > os-package-inventory.txt
+          python3 -m venv /tmp/cinema-audit
+          /tmp/cinema-audit/bin/pip install pip-audit==2.9.0
+          /tmp/cinema-audit/bin/pip-audit --strict -r python-dependencies.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: dependency-inventory
+          path: |
+            python-dependencies.txt
+            os-package-inventory.txt
+          if-no-files-found: warn
+  secret-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@bcfb9cce635345aac9996cedc19b2de8e01b894f
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+          GITLEAKS_ENABLE_SUMMARY: 'false'
