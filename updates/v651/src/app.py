@@ -18,6 +18,26 @@ def source_format(source):
 
 def clean(s):
     return ''.join(c if unicodedata.category(c)[0]!='C' else ' ' for c in str(s or ''))
+def redact_log(value):
+    """Remove URL and credential-header content before retaining diagnostic logs."""
+    value=re.sub(r'(?im)^[^\r\n]*(?:authorization|cookie|proxy-authorization|set-cookie)\s*:[^\r\n]*','[redacted credential header]',str(value))
+    return re.sub(r'https?://[^\s"\']+','[redacted media URL]',value,flags=re.I)
+
+def sanitize_playback_log(path):
+    """Keep a bounded, redacted diagnostic tail after playback."""
+    import tempfile
+    try:
+        with path.open('rb') as raw:
+            raw.seek(max(0,raw.seek(0,2)-262144))
+            content=raw.read().decode(errors='replace')
+        fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.log-')
+        try:
+            with os.fdopen(fd,'w') as out:out.write(redact_log(content))
+            os.replace(tmp,path)
+        finally:
+            if os.path.exists(tmp):os.unlink(tmp)
+    except OSError:pass
+
 def width(s):
     return sum(0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in s)
 def clip(s,n):
@@ -310,6 +330,7 @@ def play(url,quality,force_fallback=False,source="auto",locked=False,buffered=Fa
         print(f'Adaptive native renderer · source {source} · {quality} · '+('fixed detail' if locked else 'adaptive detail'),flush=True)
         try:rc,resume,reason=supervised_native([str(native),url,str(LOG),str(cap),source_format(source),str(int(locked))]+([str(begin),str(end)] if segment is not None else []),heartbeat)
         except OSError:rc,resume,reason=70,0,'native launch failed'
+        finally:sanitize_playback_log(LOG)
         try:
             report=stats.read_text() if stats.exists() else ''
             learn_columns(quality,cols,report,locked,stalled=bool(reason))
@@ -327,7 +348,9 @@ def play(url,quality,force_fallback=False,source="auto",locked=False,buffered=Fa
     if segment is not None:cmd.insert(1,f'--end={end:.6f}')
     if resume>0 or begin>0:cmd.insert(1,f'--start={max(begin,resume-1):.6f}')
     if buffered:cmd.insert(1,'--input-conf='+str(CODE_ROOT/'buffer-input.conf'))
-    rc=subprocess.run(cmd).returncode;print(RESET+'\033[?25h',end='',flush=True)
+    try:rc=subprocess.run(cmd).returncode
+    finally:sanitize_playback_log(LOG)
+    print(RESET+'\033[?25h',end='',flush=True)
     if rc not in (0,3,130,-2):
         if buffered:raise ValueError(f'Local playback failed ({rc}); see {LOG}')
         failure(rc)
@@ -340,7 +363,7 @@ def failure(rc):
         lines=LOG.read_text(errors='replace').splitlines(); errors=[]
         for line in lines:
             if len(line)>800:continue
-            if re.search(r'\[(?:e|f|w)\]|HTTP error|ERROR:',line,re.I):errors.append(re.sub(r'https?://\S+','[URL REDACTED]',line))
+            if re.search(r'\[(?:e|f|w)\]|HTTP error|ERROR:',line,re.I):errors.append(redact_log(line))
         print('\n'.join(errors[-8:]))
     except OSError:pass
     print(f'Full log: {LOG}');input('Enter to return...')
@@ -682,7 +705,7 @@ def run_prep_job(cmd,title,stage,folder,phase_start,ad=None,deadline=None,stdout
             try:
                 with joblog.open('rb') as raw:
                     raw.seek(max(0,raw.seek(0,2)-262144));lines=raw.read().decode(errors='replace')
-                with BUFFER_LOG.open('a') as safe:safe.write(re.sub(r'https?://[^\s\"\']+','[redacted media URL]',lines))
+                with BUFFER_LOG.open('a') as safe:safe.write(redact_log(lines))
             except OSError:pass
 
 def eta_label(seconds):
@@ -1240,6 +1263,7 @@ class Browser:
         self.cancel_requests.set();self.pool.shutdown(wait=True,cancel_futures=True);self.thumb_pool.shutdown(wait=True,cancel_futures=True)
 
 def main():
+    os.umask(0o077)
     p=argparse.ArgumentParser(description='YouTube V6.5.1 Terminal Cinema');p.add_argument('query',nargs='*');p.add_argument('--no-zoom',action='store_true');p.add_argument('--restore-font',action='store_true');p.add_argument('--fallback',action='store_true',help=argparse.SUPPRESS);p.add_argument('--stats',action='store_true');p.add_argument('--quality',choices=['fast','balanced','detail'],help=argparse.SUPPRESS);p.add_argument('--cinema',action='store_true',help=argparse.SUPPRESS);p.add_argument('--ad-preview',type=int,choices=range(1,21),metavar='1–20');p.add_argument('--benchmark',action='store_true',help='Recalibrate this device');p.add_argument('--benchmark-status',action='store_true',help='Show saved calibration');p.add_argument('--doctor',action='store_true',help='Inspect local installation and dependencies');p.add_argument('--visual-test',action='store_true',help='Play an offline motion and color test');args=p.parse_args()
     if args.doctor:
         print('Terminal Cinema 6.5.1 | Local diagnostics')
@@ -1255,7 +1279,7 @@ def main():
         return
     if args.restore_font:
         import fcntl
-        APP.mkdir(parents=True,exist_ok=True)
+        APP.mkdir(mode=0o700,parents=True,exist_ok=True)
         with (APP/'session.lock').open('a') as lock:
             try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             except BlockingIOError:print('Close the other Terminal Cinema session before restoring the font.');return 1
@@ -1272,7 +1296,7 @@ def main():
         f=APP/'playback.log.stats';print(f.read_text()[-8000:] if f.exists() else 'No native playback statistics yet.');return
     if args.benchmark_status:print(prerender_v59.benchmark_status(APP));return
     if not sys.stdin.isatty() or not sys.stdout.isatty():p.error('An interactive terminal is required.')
-    APP.mkdir(parents=True,exist_ok=True)
+    APP.mkdir(mode=0o700,parents=True,exist_ok=True)
     import fcntl
     session_lock=(APP/'session.lock').open('a')
     try:fcntl.flock(session_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
